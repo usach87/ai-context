@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { LocalStorage } from '../storage/index.mjs';
+import { openProject, validateConfig } from '../config.mjs';
+import { version } from '../version.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const temp = t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-context-fixture-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test('packed npm package installs, initializes safely, records local tasks, isolates two consumers', { timeout: 60000 }, t => {
+  const dir = temp(t);
+  const home = join(dir, 'home');
+  mkdirSync(home);
+  const env = { ...process.env, HOME: home, npm_config_cache: join(dir, 'cache'), npm_config_offline: 'true' };
+  const exec = (command, args, cwd) => execFileSync(command, args, { cwd, env,
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const packed = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', dir], root))[0];
+  const tarball = join(dir, packed.filename);
+  assert.ok(packed.files.some(file => file.path === 'bin/ai-context.mjs'));
+  assert.ok(packed.files.some(file => file.path === 'self-improvement/README.md'));
+  assert.ok(packed.files.every(file => !/\.test\.mjs$|\/reports\/|\/events\/|\.jsonl$|\.env|\.project\.json/.test(file.path)));
+  const projects = ['one', 'two'].map(name => {
+    const cwd = join(dir, name);
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name, version: '1.0.0', private: true }));
+    exec('npm', ['install', '--save-dev', '--ignore-scripts', '--no-audit', '--no-fund', tarball], cwd);
+    assert.ok(!existsSync(join(cwd, 'ai-context.config.json')), 'no postinstall side effects');
+    writeFileSync(join(cwd, 'AGENTS.md'), 'User rules\n');
+    mkdirSync(join(cwd, '.agents', 'skills', 'learning-reviewer'), { recursive: true });
+    const skill = join(cwd, '.agents', 'skills', 'learning-reviewer', 'SKILL.md');
+    writeFileSync(skill, 'User-owned skill\n');
+    writeFileSync(join(cwd, '.gitignore'), 'custom/\n');
+    mkdirSync(join(cwd, 'nested'));
+    const cli = (...args) => exec('npx', ['--no-install', 'ai-context', ...args], join(cwd, 'nested'));
+    const init = JSON.parse(cli('init'));
+    const config = readFileSync(join(cwd, 'ai-context.config.json'), 'utf8');
+    const ignore = readFileSync(join(cwd, '.gitignore'), 'utf8');
+    const again = JSON.parse(cli('init'));
+    assert.equal(again.storage, init.storage);
+    assert.equal(config, readFileSync(join(cwd, 'ai-context.config.json'), 'utf8'));
+    assert.equal(ignore, readFileSync(join(cwd, '.gitignore'), 'utf8'));
+    assert.ok(ignore.startsWith('custom/\n'));
+    assert.equal(readFileSync(skill, 'utf8'), 'User-owned skill\n');
+    assert.equal(readFileSync(join(cwd, 'AGENTS.md'), 'utf8'), 'User rules\n');
+    assert.match(readFileSync(join(cwd, '.agents/skills/learning-agent/SKILL.md'), 'utf8'), /Shared skill/);
+    assert.match(cli('skill', 'learning-agent'), /PROPOSED/);
+    assert.equal(cli('--version'), version);
+    return { cwd, cli, init };
+  });
+  assert.notEqual(projects[0].init.storage, projects[1].init.storage);
+  const a = projects[0], b = projects[1];
+  writeFileSync(join(a.cwd, 'task.json'), JSON.stringify({ category: 'fixture', complexity: 'small',
+    acceptanceCriteria: [{ id: 'check', description: 'Check the fixture' }] }));
+  writeFileSync(join(a.cwd, 'details.json'), JSON.stringify({ outcome: { criteria: [
+    { id: 'check', status: 'passed', source: 'test', evidence: 'Synthetic unit test' },
+  ] } }));
+  a.cli('report', 'start', '--mode=manual', '--task-id=sample', '--task=task.json');
+  a.cli('report', 'finish', '--mode=manual', '--task-id=sample', '--summary=Fixture', '--details=details.json');
+  const reports = join(a.init.storage, 'reports');
+  const report = json(join(reports, readdirSync(reports)[0]));
+  assert.equal(report.githubIssue, null);
+  assert.equal(report.taskId, 'sample');
+  assert.equal(report.configuration.aiContextVersion, version);
+  assert.equal(report.usage, null);
+  assert.equal(report.outcome.verificationStatus, 'passed');
+  writeFileSync(join(a.cwd, 'event.json'), JSON.stringify({ type: 'user-feedback', source: 'user',
+    status: 'accepted', note: 'Synthetic acceptance', reference: 'fixture' }));
+  a.cli('feedback', 'record', '--task-id=sample', '--run-id=' + report.runId, '--event=event.json');
+  assert.equal(JSON.parse(a.cli('feedback', 'list', '--task-id=sample', '--run-id=' + report.runId)).length, 1);
+  assert.equal(JSON.parse(a.cli('learning', 'prepare')).coverage.selectedRuns, 1);
+  assert.equal(JSON.parse(b.cli('learning', 'prepare')).coverage.selectedRuns, 0);
+  assert.throws(() => b.cli('feedback', 'list', '--task-id=sample', '--run-id=' + report.runId), /No immutable report/);
+  const colliding = json(join(a.cwd, 'ai-context.config.json'));
+  writeFileSync(join(b.cwd, 'ai-context.config.json'), JSON.stringify(colliding));
+  assert.throws(() => b.cli('learning', 'prepare'), /Immutable artifact conflict/);
+});
+
+test('rejects project-contained storage, same projectId across roots, unsafe keys and symlink traversal', t => {
+  const dir = temp(t);
+  const a = join(dir, 'a'), b = join(dir, 'b');
+  mkdirSync(a); mkdirSync(b);
+  const config = { projectId: 'same', modules: { selfImprovement: true },
+    storage: { local: { path: '../state' } } };
+  const write = (cwd, data) => writeFileSync(join(cwd, 'ai-context.config.json'), JSON.stringify(data));
+  write(a, config); write(b, config);
+  const { store } = openProject(a);
+  assert.throws(() => openProject(b), /Immutable artifact conflict/);
+  write(b, { ...config, storage: { local: { path: '../state/nested' } } });
+  assert.throws(() => openProject(b), /cannot nest/);
+  execFileSync('git', ['init', '-q'], { cwd: a });
+  assert.equal(openProject(a).store.path(), store.path());
+  write(b, { ...config, storage: { local: { path: './state' } } });
+  assert.throws(() => openProject(b), /outside the project/);
+  assert.throws(() => store.path('../secret'), /Unsafe storage key/);
+  symlinkSync(b, join(store.path(), 'escape'), 'dir');
+  assert.throws(() => store.path('escape/file'), /Symlink/);
+  store.writeOnce('one.json', 'one');
+  store.writeOnce('one.json', 'one');
+  assert.throws(() => store.writeOnce('one.json', 'two'), /Immutable artifact conflict/);
+  assert.equal(store.read('one.json'), 'one');
+  assert.throws(() => validateConfig({ ...config, projectId: 123 }), /Invalid/);
+});
+
+test('a configured inactive module creates no skill loaders or storage', t => {
+  const cwd = temp(t);
+  writeFileSync(join(cwd, 'ai-context.config.json'), JSON.stringify({
+    projectId: 'disabled', modules: { selfImprovement: false }, storage: { local: { path: '/unused' } },
+  }));
+  const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+  const result = JSON.parse(execFileSync(process.execPath, [cli, 'init'], { cwd, encoding: 'utf8' }));
+  assert.match(result.message, /disabled/);
+  assert.ok(!existsSync(join(cwd, '.agents')));
+  assert.throws(() => openProject(cwd), /disabled/);
+});
+
+test('GitHub feedback schema patterns are not tied to one repository', () => {
+  const schema = json(join(root, 'self-improvement/feedback/schema.json'));
+  let count = 0;
+  function walk(value) {
+    if (!value || typeof value !== 'object') { return; }
+    if (value.properties?.repository && value.properties?.url) {
+      assert.ok(new RegExp(value.properties.repository.pattern).test('other-owner/other-project'));
+      assert.ok(new RegExp(value.properties.url.pattern).test('https://github.com/other-owner/other-project/pull/42'));
+      count++;
+    }
+    Object.values(value).forEach(walk);
+  }
+  walk(schema);
+  assert.equal(count, 3);
+});

@@ -1,0 +1,51 @@
+{
+  "name": "ai-context",
+  "version": "0.1.0",
+  "description": "Lightweight project context and controlled self-improvement for AI agents",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "ai-context": "./bin/ai-context.mjs"
+  },
+  "exports": {
+    "./self-improvement": "./self-improvement/index.mjs"
+  },
+  "files": [
+    "AGENTS.md",
+    "README.md",
+    "README.ru.md",
+    "LICENSE",
+    "docs",
+    "examples",
+    "skills",
+    "bin",
+    "self-improvement/*.mjs",
+    "self-improvement/README.md",
+    "self-improvement/skills/*/SKILL.md",
+    "self-improvement/evaluation/index.mjs",
+    "self-improvement/evaluation/controls.json",
+    "self-improvement/review/index.mjs",
+    "self-improvement/review/review.schema.json",
+    "self-improvement/activation/index.mjs",
+    "self-improvement/activation/github.mjs",
+    "self-improvement/storage/index.mjs",
+    "self-improvement/telemetry/index.mjs",
+    "self-improvement/telemetry/codex.mjs",
+    "self-improvement/reporting/index.mjs",
+    "self-improvement/reporting/schema.json",
+    "self-improvement/reporting/report-v2.mjs",
+    "self-improvement/feedback/validation.mjs",
+    "self-improvement/feedback/index.mjs",
+    "self-improvement/feedback/schema.json",
+    "self-improvement/feedback/github.mjs",
+    "self-improvement/monitoring/index.mjs",
+    "self-improvement/learning/index.mjs",
+    "self-improvement/learning/proposal.schema.json"
+  ],
+  "scripts": {
+    "test": "node --test self-improvement/**/*.test.mjs"
+  }
+}
