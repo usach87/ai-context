@@ -195,7 +195,51 @@ const monitoringPlan = fields({
   primaryMetric: choice(...metrics), mergeCommit: sha, preparedAt: timestamp, followupDays: count, minIssues: count,
   windows: fields({ baseline: list(timestamp, 2), post: list(timestamp, 2) }),
 });
+const sortedUnique = (fn, max) => value => {
+  const items = list(fn, max)(value);
+  if (new Set(items).size !== items.length || JSON.stringify(items) !== JSON.stringify(items.slice().sort())) {
+    throw Error('Artifact references must be sorted and unique');
+  }
+  return items;
+};
+const runReference = pattern(/^run:(?:[1-9][0-9]*|task-[A-Za-z0-9][A-Za-z0-9_-]{0,79}):(?:[a-f0-9-]{36}|[a-f0-9]{64})$/);
+const feedbackReference = pattern(/^feedback:[a-f0-9]{64}$/);
+function retrospective(value) {
+  const payload = fields({
+    schemaVersion: choice(1), preparationId: hex, snapshotId: hex,
+    baseCommit: pattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/), policyHash: hex, recommendationId: hex,
+    reasons: sortedUnique(choice('TASK_VOLUME', 'QA_FAILURES', 'HUMAN_INTERVENTIONS'), 3),
+    runRefs: sortedUnique(runReference, 50), feedbackRefs: sortedUnique(feedbackReference, 600),
+    outcome: choice('NO_PROPOSALS', 'PROPOSALS'), summary: safeText(1000), proposalIds: sortedUnique(hex, 20),
+  })(value);
+  if (!payload.reasons.length || !payload.runRefs.length ||
+      (payload.outcome === 'PROPOSALS') !== Boolean(payload.proposalIds.length) ||
+      digest(JSON.stringify(payload)) !== value.retrospectiveId) { throw Error('Invalid retrospective identity or outcome'); }
+  return { ...payload, retrospectiveId: hex(value.retrospectiveId) };
+}
+export function validateRetrospectiveLinks(records) {
+  const runs = new Set(), feedback = new Map(), proposals = new Map(), retrospectives = [];
+  const ref = record => 'run:' + record.issue + ':' + record.runId;
+  for (const { kind, record } of records.values()) {
+    if (kind === 'report') { runs.add(ref(record)); }
+    else if (kind === 'feedback') { feedback.set('feedback:' + record.id, ref(record)); }
+    else if (kind === 'proposal') { proposals.set(record.proposalId, record.snapshotId); }
+    else if (kind === 'retrospective') { retrospectives.push(record); }
+  }
+  for (const parent of feedback.values()) {
+    if (!runs.has(parent)) { throw Error('Project feedback has no matching report'); }
+  }
+  for (const record of retrospectives) {
+    const covered = new Set(record.runRefs);
+    if (record.runRefs.some(ref => !runs.has(ref)) ||
+        record.feedbackRefs.some(ref => !covered.has(feedback.get(ref))) ||
+        record.proposalIds.some(id => proposals.get(id) !== record.snapshotId)) {
+      throw Error('Retrospective references missing report, feedback or proposal from its snapshot');
+    }
+  }
+}
 export const kinds = {
+  retrospective: { dir: 'learning/retrospectives', prefix: 'retrospective', key: 'retrospectiveId', normalize: retrospective },
   report: { dir: 'reports', prefix: 'run', key: 'runId', normalize: report },
   feedback: { dir: 'feedback', prefix: 'event', key: 'id', normalize: feedback },
   proposal: { dir: 'learning/proposals', prefix: 'proposal', key: 'proposalId', normalize: proposal },

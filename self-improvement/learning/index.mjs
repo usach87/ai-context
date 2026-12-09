@@ -105,8 +105,8 @@ export function buildSnapshot(state, limit = 20, shared = null) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) { throw Error('Limit must be between 1 and 50'); }
   const { reports, legacy } = shared ?? readReports(state);
   const feedback = shared?.feedback ?? readFeedback(state);
-  reports.sort((a, b) => Date.parse(b.report.recordedAt) - Date.parse(a.report.recordedAt) ||
-    runRef(a.report).localeCompare(runRef(b.report)));
+  if (!shared?.preserveOrder) { reports.sort((a, b) => Date.parse(b.report.recordedAt) - Date.parse(a.report.recordedAt) ||
+    runRef(a.report).localeCompare(runRef(b.report))); }
   const allRefs = new Set(reports.map(({ report }) => runRef(report)));
   const runEvents = new Map();
   for (const event of feedback) {

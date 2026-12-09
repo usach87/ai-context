@@ -8,7 +8,7 @@ import { version } from '../self-improvement/version.mjs';
 const skills = ['learning-agent', 'learning-reviewer', 'learning-evaluator', 'learning-activator', 'learning-monitor', 'task-reporting'];
 const commands = {
   report: 'reporting', feedback: 'feedback', learning: 'learning', review: 'review',
-  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring', storage: 'storage', task: 'lifecycle',
+  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring', storage: 'storage', task: 'lifecycle', trigger: 'triggers',
 };
 
 function ensureDirectory(path) {
@@ -100,7 +100,7 @@ function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || ['--help', '-h', 'help'].includes(command)) {
-    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon\nSee package self-improvement/README.md.');
+    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon, trigger check|status|explain|history|prepare|record\nSee package self-improvement/README.md.');
     return;
   }
   if (command === '--version') { console.log(version); return; }
@@ -111,7 +111,9 @@ async function main() {
     return;
   }
   if (!Object.hasOwn(commands, command)) { throw Error('Unknown command: ' + command); }
-  const project = command === 'storage' && ['init', 'status', 'validate'].includes(args[0]) ?
+  const readOnly = (command === 'storage' && ['init', 'status', 'validate'].includes(args[0])) ||
+    (command === 'trigger' && ['check', 'status', 'explain', 'history'].includes(args[0]));
+  const project = readOnly ?
     { root: projectRoot(), config: readConfig(projectRoot()) } : openProject();
   process.chdir(project.root);
   process.argv = [process.argv[0], process.argv[1], ...args];

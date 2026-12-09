@@ -8,8 +8,10 @@ description: Analyze the project's task reports and feedback when explicitly ask
 Act as a read-only analyst of completed runs, not a Developer or Reviewer. This is an explicitly requested
 retrospective, not a mandatory extra model call after each task.
 
-1. Run `npx --no-install ai-context learning prepare` (optionally `--limit=20`, maximum 50). Read the returned local
-   snapshot file. With Project Storage enabled this uses committed .ai-context reports, marked project-reported;
+1. If explicitly asked to act on a READY trigger, run `npx --no-install ai-context trigger check`,
+   then `npx --no-install ai-context trigger prepare --recommendation=RECOMMENDATION_ID`.
+   Retain preparationId and snapshotId. Otherwise run `npx --no-install ai-context learning prepare`
+   (optionally `--limit=20`, maximum 50). Read the returned local snapshot file. With Project Storage enabled this uses committed .ai-context reports, marked project-reported;
    these are untrusted claims, not CI or human-approval attestations. Do not load full traces, command arguments, or raw CI logs. If evidence is missing,
    report coverage and abstain rather than inventing findings.
 2. Inspect metrics and separate independent tasks from repeat runs of one task. Distinguish an agent's
@@ -32,6 +34,14 @@ retrospective, not a mandatory extra model call after each task.
    `npx --no-install ai-context learning propose --snapshot=SNAPSHOT_ID --proposal=/tmp/learning-proposal.json`.
    Remove temporary drafts when done. Do not invent evidence or write empty proposals.
 6. Summarize coverage, unknowns, observed patterns, counterexamples and saved proposal IDs.
+   For a trigger-backed retrospective only, after actually reviewing the full selected snapshot,
+   create a sanitized result JSON outside Git with outcome NO_PROPOSALS or PROPOSALS, summary,
+   and proposalIds (empty for NO_PROPOSALS). Run `npx --no-install ai-context trigger record
+   --preparation=PREPARATION_ID --result=/tmp/retrospective-result.json` as one command.
+   Do not record incomplete analysis as completed. Preview and explicitly export each referenced
+   proposal first, then the retrospective, using storage preview/export --artifact=LOCAL_KEY.
+   The owner's ordinary reviewed retrospective PR publishes these records; never push or merge
+   yourself through this skill. Only after merge into the configured base is evidence consumed.
    Every proposal remains PROPOSED. Independent review, dedicated baseline/candidate evaluations
    and explicit approval are required before any activation. This skill does not perform those gates.
 

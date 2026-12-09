@@ -14,6 +14,10 @@ or automatic learning are required. Follow the normal project developer, review 
    Run `npx --no-install ai-context task start --task-id=ID --task=/tmp/task.json`.
    Use `--mode=manual` at start if no compatible live Codex trace exists. The returned runId
    is the only identifier needed for subsequent task commands. Do not invent telemetry.
+   Run `npx --no-install ai-context trigger check` once at task start. DISABLED or NOT_READY needs
+   no further action. For READY, report the recommendationId and reasons to the owner; do not
+   invoke Learning Agent automatically or interrupt the requested development task. If the base
+   is unavailable or the policy is invalid, report the blocker; do not fetch or change refs.
 2. Execute the task and actual checks under the project instructions. Keep local working drafts
    outside Git. If interrupted, inspect `npx --no-install ai-context task status` and use
    `npx --no-install ai-context task resume --run-id=RUN_ID` in the same checkout.

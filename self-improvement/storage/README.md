@@ -146,3 +146,5 @@ mutable indexes. Plan retention/migration before reaching these limits. No autom
 lifecycle hooks, remote APIs, S3/Supabase adapters or automatic merge.
 
 For new normal PRs on v0.3.0, use the [Lifecycle Manager](../lifecycle/README.md) via task-reporting. The low-level storage commands above remain available for explicit exports of existing runs and learning artifacts.
+
+Version 0.4.0 also supports immutable `learning/retrospectives/retrospective-<id>.json` records. Export referenced proposals first; the validator checks the retrospective's report, feedback and proposal references. See [Trigger Engine](../triggers/README.md). These are reported analysis history, never approvals.
