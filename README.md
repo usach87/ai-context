@@ -124,12 +124,12 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.1.0 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.1.0
+# After the v0.2.0 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.2.0
 npx --no-install ai-context init
 ```
 
-Requires Node.js 22+. No backend, registry publication, postinstall or remote storage sync.
+Requires Node.js 22+. No backend, registry publication or postinstall. Optional private GitHub remote storage is available in v0.2.0; see [Remote Storage](self-improvement/storage/README.md).
 Init preserves existing instructions and skills and installs lightweight, on-demand skill loaders
 in `.agents/skills/`. Per-project artifacts stay outside source control. Agents propose changes;
 review, controlled experiments and explicit human approval are mandatory before activation.

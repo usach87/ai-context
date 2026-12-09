@@ -7,7 +7,7 @@ import { version } from '../self-improvement/version.mjs';
 const skills = ['learning-agent', 'learning-reviewer', 'learning-evaluator', 'learning-activator', 'learning-monitor'];
 const commands = {
   report: 'reporting', feedback: 'feedback', learning: 'learning', review: 'review',
-  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring',
+  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring', storage: 'storage',
 };
 
 function ensureDirectory(path) {
@@ -76,7 +76,7 @@ function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || ['--help', '-h', 'help'].includes(command)) {
-    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring\nSee package self-improvement/README.md.');
+    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring, storage init|status|pull|push|sync|list\nSee package self-improvement/README.md.');
     return;
   }
   if (command === '--version') { console.log(version); return; }
@@ -90,7 +90,8 @@ async function main() {
   const project = openProject();
   process.chdir(project.root);
   process.argv = [process.argv[0], process.argv[1], ...args];
-  const { runCli } = await import('../self-improvement/' + commands[command] + '/index.mjs');
+  const { runCli } = await import(command === 'storage' ? '../self-improvement/storage/sync.mjs' :
+    '../self-improvement/' + commands[command] + '/index.mjs');
   await runCli(project);
 }
 main().catch(error => { console.error('ai-context: ' + error.message); process.exitCode = 1; });

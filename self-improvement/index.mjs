@@ -1,5 +1,6 @@
 export { version } from './version.mjs';
 export { LocalStorage } from './storage/index.mjs';
+export { RemoteSync } from './storage/sync.mjs';
 export { openProject, projectRoot, readConfig } from './config.mjs';
 export * as reporting from './reporting/index.mjs';
 export * as reportContracts from './reporting/report-v2.mjs';
