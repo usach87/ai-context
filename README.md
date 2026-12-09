@@ -129,9 +129,9 @@ npm install -D github:usach87/ai-context#v0.2.0
 npx --no-install ai-context init
 ```
 
-Requires Node.js 22+. No backend, registry publication or postinstall. Optional private GitHub remote storage is available in v0.2.0; see [Remote Storage](self-improvement/storage/README.md).
+Requires Node.js 22+. No backend, registry publication or postinstall. Optional Git-native [Project Storage](self-improvement/storage/README.md) shares sanitized experience through ordinary project PRs. The storage layer has no network transport, remote writer or credential requirements.
 Init preserves existing instructions and skills and installs lightweight, on-demand skill loaders
-in `.agents/skills/`. Per-project artifacts stay outside source control. Agents propose changes;
+in `.agents/skills/`. Full local evidence stays outside source control. With explicit opt-in, init installs a task-reporting skill and appends a marked per-PR rule; selected sanitized records live in .ai-context/ and are committed by the project's normal PR process. Agents propose changes;
 review, controlled experiments and explicit human approval are mandatory before activation.
 Merge and rollback remain manual.
 

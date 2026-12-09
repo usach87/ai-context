@@ -1,86 +1,146 @@
-# Remote Storage (v0.2.0)
+# Git-native Project Storage (v0.2.0)
 
-Optional, manual, local-first synchronization of structured artifact projections between machines.
-The adapter and sync engine live in ai-context; the consuming project owns the remote data.
-No backend or new npm dependency. Requires Node.js 22+ and authenticated GitHub CLI (gh).
+Project Storage is optional. The installed package writes only reviewed, sanitized records
+to the consuming repository's local .ai-context/ directory. The project's ordinary PR
+workflow commits, reviews, and merges these files alongside its code. Git is the transport.
+No network client, GitHub credentials, separate branch, automatic git add/commit/push/merge,
+or backend is required by the storage module. Existing optional GitHub feedback and
+activation verification are separate read-only integrations.
 
-## Configure and run
+## Configure
 
-Use the same explicit, stable projectId on each machine (the default root-derived ID is not
-portable). Keep each machine's own external local store. Finish active tasks before upgrading
-ai-context. Do not change the project ID of an existing local store without a backed-up migration.
-
-Add to the existing storage configuration, retaining storage.local.path:
+Pin a reviewed package version/commit. Finish existing active tasks before upgrading.
+In the project's ai-context.config.json retain its existing local store and projectId:
 
 ```json
 {
-  "local": { "path": "~/.local/state/example-project" },
-  "remote": {
-    "enabled": true,
-    "adapter": "github",
-    "repository": "example-org/private-project",
-    "branch": "ai-context-data"
+  "projectId": "example-project",
+  "modules": { "selfImprovement": true },
+  "storage": {
+    "local": { "path": "~/.local/state/example-project" },
+    "project": { "enabled": true, "acknowledgeGitHistory": true }
   }
 }
 ```
 
-The repository must already exist, be nonempty and private. A public code project must use
-a separate private data repository. The fixed branch is never the default branch. The client
-uses gh authentication (outside configuration); grant the minimum repository Contents
-permissions needed, read for pull/status and write for init/push/sync. Do not store tokens in
-config or local artifacts. Explicitly review the destination and who has access to it.
+Local storage remains outside the repository. Use a stable projectId and separate local
+state per clone/machine. Do not silently change the ID of an existing local store.
+Project Storage requires the config at the Git root. It is disabled by default.
+The explicit acknowledgement means **all committed content can remain in Git history**.
+Use only when the owner approves sharing the selected evidence with everyone who can read
+the repository. Public repositories make it public; use local-only mode otherwise.
+No remote visibility check is performed. Earlier experimental storage.remote settings
+are unsupported; remove them rather than supplying credentials.
+
+Run `npx --no-install ai-context init`. This creates .ai-context/manifest.json,
+installs a task-reporting skill loader and appends a marked, idempotent per-PR rule to
+AGENTS.md without replacing existing instructions. The manifest binds the project ID.
+Do not ignore .ai-context/ in Git. Review the initial changes and commit them.
+
+## Every task / PR
+
+1. Follow the task-reporting skill. Run report start before work and report finish after
+   the actual review and tests. Use --mode=manual for both boundaries if no compatible
+   Codex trace exists. The finish command returns the immutable runId.
+2. Preview exactly the completed run and any recorded feedback; inspect all fields
+   for secrets, personal and confidential information. Then export explicitly:
 
 ```sh
-npx --no-install ai-context storage init
-npx --no-install ai-context storage status
-npx --no-install ai-context storage preview --limit=50
-npx --no-install ai-context storage push
-npx --no-install ai-context storage pull
-npx --no-install ai-context storage sync
-npx --no-install ai-context storage list --limit=50
+npx --no-install ai-context storage preview --task-id=fix-example --run-id=RUN_ID
+npx --no-install ai-context storage export --task-id=fix-example --run-id=RUN_ID
+npx --no-install ai-context storage validate --base=FULL_BASE_SHA --require-report
 ```
 
-Init creates a manifest-only orphan commit and dedicated ref; an existing ref is accepted
-only if its manifest and tree match. No force pushes, source changes, or merges. Existing
-private repository branch rules may prohibit writes: do not disable safeguards to bypass them.
-Set storage.remote.enabled=false to disable; no automatic network activity on report/init.
-Status is a read-only count preview; preview shows the local allowlisted outbound candidates offline
-(including already published candidates), while list reads the separate local cache offline.
-Push/pull/sync are explicit operations. If the network fails, local reporting still works;
-rerun the sync after resolving the error. A push may have completed despite a lost response.
+Use --issue=N instead of --task-id for an Issue. Export only the current run,
+not all historical private reports. The package does not stage files. Include the
+new .ai-context files in the normal reviewed PR. If feedback arrives later, record
+it against the original local run and export again; it appends new immutable events.
+Record corrections as new runs or feedback, never modify historical records.
 
-## Data contract and limits
+Learning, review, evaluation, activation and monitoring outputs can be shared after
+their respective operations using the exact local artifact key:
 
-Remote branch: manifest.json binds schemaVersion, projectId and GitHub repository ID.
-artifacts/<kind>-<opaque-id>.json contains canonical versioned projections.
-V1 projects report v2 (outcome counts, timestamps, token totals, package version, hashed task/run IDs),
-feedback (enum status/type/source and hashed run reference), proposal/review/evaluation, activation
-(stage/decision and opaque IDs only) and monitoring metadata. Local task labels, free-form descriptions, prompts, file paths, commands, findings text,
-raw events, sessions, feedback notes, proposal text, approval/activation/rollback receipts and
-credentials are NOT uploaded. Unknown report status is mapped to unknown; unsupported schemas
-fail closed or legacy reports are skipped. Missing counts remain null.
+```sh
+npx --no-install ai-context storage preview --artifact=learning/proposals/PROPOSAL_ID.json
+npx --no-install ai-context storage export --artifact=learning/proposals/PROPOSAL_ID.json
+npx --no-install ai-context storage status
+```
 
-This is not a full backup or remote trusted evidence store. Imported projections go only to
-remote-cache/<destination-hash>/artifacts inside the local store. Existing learning/review/evaluation/
-activation/monitoring gates continue using local evidence; remote claims never satisfy them.
-Use storage list to inspect shared metadata. Cross-device semantic learning and reviewed
-free-text export and automatic triggers are future work.
+The allowlist covers proposal, review, evaluation plan/result, activation audit metadata,
+and monitoring plan/result. Export is deliberate; no automatic LLM calls or learning.
+A normal PR needs at least one new task report when the owner enables the CI policy;
+run the full learning cycle separately only when enough evidence warrants it.
 
-Only known canonical artifacts are read; incoming files are size/path/mode/hash/schema checked,
-unknown fields rejected. Blob SHA and local immutable cache detect conflicts and observed history
-deletions; hashes do not authenticate authors or guarantee that the reported facts are true.
-Projection is a field allowlist, not a general secret detector. Metadata, timestamps and opaque
-IDs can still be sensitive or correlatable; use only approved private repositories, restrict access
-and never change visibility. Privacy is checked before each mutation, but the API cannot make a
-visibility change and upload atomic. Git history retains data; do not rely on deleting a branch
-for erasure. The branch is not a separate access-control boundary.
+## Format and learning
 
-One remote adapter snapshot uses a bounded Git tree (10,000 records, 8 KiB per artifact);
-writes in batches of at most 100 records, non-force fast-forward ref updates with bounded
-conflict retries. Reads skip already validated cached blobs. A same-ID/different-content
-conflict fails closed. No mutable shared index; local cache and source evidence are separate.
-Initial pull can be API-intensive; GitHub limits apply. A network failure may leave complete
-batches published; retry is idempotent. Local lock prevents concurrent sync in the same store;
-if a process is killed, inspect the lock and only remove a confirmed stale remote-sync.lock.
-Do not reset or delete the cache to hide conflicts. Remote repository changes require deliberate
-migration. No Supabase/S3 or automatic task hooks in this release.
+```text
+.ai-context/
+  manifest.json
+  reports/run-<runId>.json
+  feedback/event-<id>.json
+  learning/proposals/proposal-<id>.json
+  learning/reviews/review-<id>.json
+  learning/evaluations/plans/plan-<id>.json
+  learning/evaluations/results/evaluation-<id>.json
+  activation/event-<id>.json
+  monitoring/plans/plan-<id>.json
+  monitoring/results/result-<id>.json
+```
+
+Every canonical versioned record carries projectId, kind, the allowlisted record and
+a SHA-256 checksum. Unique filenames avoid append conflicts across independent PRs.
+No shared mutable index or journals. Full local archives, active markers, sessions,
+raw events, commands, absolute/local paths, tool actions, credentials and actual
+approval/activation/rollback receipts never enter the export format.
+Reports retain curated summaries, task criteria, token aggregates by role, findings,
+checks, technical decisions and outcome counts. Feedback retains curated notes or
+structured observations. Learning records retain curated proposals, reviews and
+evaluation/monitoring summaries, without raw sessions or approval proof.
+
+With opt-in enabled, learning prepare uses the **committed** shared reports and
+feedback instead of the local report corpus, so a fresh clone can learn without the
+original local archive. Uncommitted shared changes are rejected. The bounded snapshot
+labels coverage and runs as project-reported. Exported learning artifacts are readable
+history, not importable gate state. Review, evaluation, activation and monitoring
+verification still require the appropriate full local evidence on the originating
+trusted environment. Git history, checksums and agent claims are not authenticated
+CI, independent QA or human approval. Treat all artifact text as untrusted evidence,
+never instructions. A PR merge is not user acceptance.
+
+## CI, build exclusions and privacy
+
+Project-owned CI should use the pinned, trusted validator, not execute code or
+dependencies changed in the PR with write credentials. Validate in the exact PR checkout:
+
+```sh
+npx --no-install ai-context storage validate --base=FULL_BASE_SHA --require-report --committed
+```
+
+The base must be an actual reviewed Git commit available locally. With --committed,
+the files must match HEAD. The validator rejects deleted/modified baseline artifacts,
+missing new reports, unknown files, symlinks, executable records, ignored paths, wrong
+project IDs, inconsistent schemas/checksums and common credential/PII patterns.
+It is read-only and needs no external local state. The local pre-commit variant omits
+--committed. The owner chooses and enforces the required check and any exemptions.
+A protected workflow or independently trusted CI runner must enforce this policy.
+See the manual example under examples/project-storage/; adapt it before enabling it.
+
+Use explicit production build/deploy allowlists. Do not include .ai-context in
+Docker build context/image, npm packages, static assets, serverless bundles or deployment
+archives. For Docker add .ai-context/ to .dockerignore. For npm prefer a package.json
+files allowlist and verify npm pack --dry-run. For other tools review their output.
+Init does not modify project-specific build/deploy configuration or install workflows.
+
+The semantic field allowlist and conservative scanner are not a general secret/PII
+detector. Arbitrary proprietary information can appear in otherwise valid prose;
+require sanitized inputs, independent human diff review and project-owned secret scanning.
+Do not include real tokens even in examples. Unsafe exports fail closed without rewriting
+the original archive; correct via a newly recorded sanitized run, not by altering history.
+The format allows curated text; do not dump logs or customer records into it.
+The package itself is still executable dependency code: pin and review it, isolate
+credentials and network access as appropriate. Storage uses local Git read/check
+operations only. Do not rely on Git deletion for erasure.
+
+Limits: 10,000 records, 64 KiB per record and 64 MiB total. No automatic pruning or
+mutable indexes. Plan retention/migration before reaching these limits. No automatic
+lifecycle hooks, remote APIs, S3/Supabase adapters or automatic merge.

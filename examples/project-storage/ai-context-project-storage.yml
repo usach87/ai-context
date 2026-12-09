@@ -1,0 +1,36 @@
+# Template: review and pin actions/package before copying into a protected base branch.
+name: AI Context Project Storage
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+          path: pr-data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install reviewed validator outside the untrusted checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ai-context-validator"
+          cd "$RUNNER_TEMP/ai-context-validator"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund --save-exact 'github:usach87/ai-context#REVIEWED_FULL_COMMIT_SHA'
+      - name: Validate PR data without executing PR code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/pr-data"
+          node "$RUNNER_TEMP/ai-context-validator/node_modules/ai-context/bin/ai-context.mjs" storage validate --base="$BASE_SHA" --require-report --committed

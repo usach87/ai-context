@@ -19,14 +19,17 @@ npx --no-install ai-context init
 Before a release, use an explicitly reviewed commit SHA instead of the tag.
 Run `init` from your project. It finds the nearest configuration or Git root, otherwise the
 nearest npm project (or current directory). It creates the config, example control catalog,
-five skill loaders and a marked Git ignore block when needed. It never replaces existing
+five learning skill loaders and a marked Git ignore block when needed. With explicit Project
+Storage opt-in it also installs task-reporting, initializes .ai-context and appends a marked
+per-PR rule to AGENTS.md. It never replaces existing
 AGENTS.md, config, controls or skills. Existing skill names are preserved; resolve collisions
 manually. Re-running is safe. Set modules.selfImprovement=false before init to opt out.
 The loaders invoke the installed CLI to read **one** canonical skill on demand, so they do not
 copy entire skills or make every task load learning instructions. Do not copy package code into
 your repository.
 
-Commit config, controls, skill loaders and lockfile (not local storage).
+Commit config, controls, skill loaders and lockfile (not full local storage). If Project Storage
+is enabled, include reviewed sanitized .ai-context records in ordinary PRs.
 Add a small reference in your own AGENTS.md only if helpful: “Use ai-context reporting for
 task evidence; load learning skills only when explicitly requested. Never self-approve.”
 
@@ -322,10 +325,11 @@ needed. Never commit reports, traces, journals, snapshots, proposals, evaluation
 Only the root project config, neutral controls and skill loaders belong in source control.
 
 LocalStorage uses per-project keys and atomic write-once artifacts (idempotent if identical),
-append-only journals and exclusive locks. File modes are private on POSIX. The trusted interface is synchronous and local-only. Optional Remote Storage uses a separate
-append-only, strictly allowlisted projection protocol with a private GitHub adapter. It does not
-replace local evidence or import approval/activation receipts. See [Remote Storage](storage/README.md)
-for explicit opt-in, initialization, push/pull, cache and security limits.
+append-only journals and exclusive locks. File modes are private on POSIX. The trusted interface is synchronous and local-only. Optional Git-native Project Storage uses a separate
+append-only, strictly allowlisted semantic record format in .ai-context/. It has no network
+transport and does not replace local evidence or import approval/activation receipts.
+See [Project Storage](storage/README.md)
+for explicit opt-in, per-PR export, validation, build exclusions and security limits.
 
 ## Upgrade / security / limits
 
