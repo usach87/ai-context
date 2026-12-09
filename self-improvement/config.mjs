@@ -4,7 +4,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { LocalStorage } from './storage/index.mjs';
-import { validateRemote } from './storage/remote-config.mjs';
+import { validateProjectStorage } from './storage/project-config.mjs';
 
 export const configName = 'ai-context.config.json';
 export const controlsName = 'ai-context.controls.json';
@@ -43,7 +43,8 @@ export function validateConfig(config) {
       typeof config.storage?.local?.path !== 'string' || !config.storage.local.path.trim()) {
     throw Error('Invalid projectId, modules.selfImprovement or storage.local.path');
   }
-  validateRemote(config.storage.remote);
+  if (config.storage.remote !== undefined) { throw Error('Remote Storage configuration is unsupported; use opt-in storage.project'); }
+  validateProjectStorage(config.storage.project);
   if (config.evaluation && !safeRelative(config.evaluation.controlsPath)) {
     throw Error('evaluation.controlsPath must be a safe project-relative file');
   }

@@ -79,7 +79,7 @@
             "uniqueItems": true,
             "items": {
               "type": "string",
-              "pattern": "^(run:[1-9][0-9]*:([a-f0-9-]{36}|[a-f0-9]{64})|feedback:[a-f0-9]{64})$"
+              "pattern": "^(run:([1-9][0-9]*|task-[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}):([a-f0-9-]{36}|[a-f0-9]{64})|feedback:[a-f0-9]{64})$"
             }
           },
           "notes": {

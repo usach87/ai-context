@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, lstatSync, linkSync, mkdirSync, 
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 // Synchronous storage contract. Keys are relative slash-delimited strings, never absolute paths.
-// Remote synchronization uses a separate append-only projection protocol, not this trusted local interface.
+// The opt-in Git-native Project Storage uses a separate sanitized artifact format.
 export class LocalStorage {
   constructor(root) {
     this.root = resolve(root);

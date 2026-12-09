@@ -200,7 +200,7 @@ export function runCli({ root, config, store: state }) {
         model: modelFromRecords(records.slice(marker.recordCount)),
         status: value('status') || 'completed', source });
       process.stdout.write(`Task ${issue}: ${report.usage?.total_tokens ?? 'unavailable'} tokens; ` +
-        `report: ${state.path(`issue-${issue}-report.json`)}\n`);
+        `runId: ${report.runId}; report: ${state.path(`issue-${issue}-report.json`)}\n`);
     }
   } catch (error) {
     process.stderr.write(`ai-context:report: ${error.message}\n`);

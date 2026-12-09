@@ -1,0 +1,230 @@
+import { createHash } from 'node:crypto';
+import { taskKey } from '../identity.mjs';
+import { normalizeOutcome } from '../reporting/report-v2.mjs';
+
+export const maxArtifactBytes = 64 * 1024;
+export const maxRecords = 10000;
+export const maxStoreBytes = 64 * 1024 * 1024;
+export const digest = value => createHash('sha256').update(value).digest('hex');
+export const json = value => JSON.stringify(value, null, 2) + '\n';
+const object = value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) { throw Error('Invalid artifact object'); }
+  return value;
+};
+const choice = (...values) => value => {
+  if (!values.includes(value)) { throw Error('Invalid artifact enum'); }
+  return value;
+};
+const nullable = fn => value => value == null ? null : fn(value);
+const count = value => {
+  if (!Number.isSafeInteger(value) || value < 0) { throw Error('Invalid artifact count'); }
+  return value;
+};
+const number = value => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) { throw Error('Invalid artifact number'); }
+  return value;
+};
+const bool = choice(true, false);
+const pattern = regex => value => {
+  if (typeof value !== 'string' || !regex.test(value)) { throw Error('Invalid artifact identifier'); }
+  return value;
+};
+const sha = pattern(/^[a-f0-9]{40}$/);
+const hex = pattern(/^[a-f0-9]{64}$/);
+export const runId = pattern(/^(?:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|[a-f0-9]{64})$/);
+const timestamp = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT/.test(value) || !Number.isFinite(Date.parse(value))) {
+    throw Error('Invalid artifact timestamp');
+  }
+  return new Date(value).toISOString();
+};
+
+// Conservative tripwires, not a proof of confidentiality. Export only deliberately sanitized text.
+const suspicious = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+  /\b(?:gh[pousr]_[A-Za-z0-9_]{15,}|github_pat_[A-Za-z0-9_]{15,}|sk-(?:proj-)?[A-Za-z0-9_-]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/i,
+  /\b(?:bearer|basic)\s+[A-Za-z0-9+/_.=-]{12,}/i,
+  /\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|password|authorization|private[_ -]?key)\b\s*["']?\s*[:=]\s*["']?\S+/i,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
+  /(?:https?|postgres(?:ql)?|mysql|redis):\/\/[^/\s]+:[^/\s]+@/i,
+  /https?:\/\/\S+[?&](?:token|key|secret|signature|sig|password)=/i,
+  /(?:^|[\s"'(])(?:\/(?:Users|home|root|tmp|private|var|etc)\/|[A-Za-z]:[\\/]|~\/)/,
+  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/,
+];
+export function safeText(max = 1000) {
+  return value => {
+    if (typeof value !== 'string' || !value.trim() || value.length > max) { throw Error('Invalid or oversized artifact text'); }
+    if (suspicious.some(regex => regex.test(value))) { throw Error('Potential secret, personal data or unsafe text; sanitize before export'); }
+    return value;
+  };
+}
+const text = safeText();
+const short = safeText(200);
+const issue = value => {
+  taskKey(value);
+  return typeof value === 'string' ? short(value) : value;
+};
+const list = (fn, max = 50) => value => {
+  if (!Array.isArray(value) || value.length > max) { throw Error('Invalid or oversized artifact array'); }
+  return value.map(fn);
+};
+const fields = schema => value => {
+  object(value);
+  return Object.fromEntries(Object.entries(schema).map(([key, fn]) => [key, fn(value[key])]));
+};
+const tokenUsage = nullable(fields(Object.fromEntries(
+  ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens']
+    .map(key => [key, count]))));
+const criterion = fields({ id: short, description: text });
+const outcomeCriterion = fields({ id: short, status: choice('passed', 'failed', 'not-run', 'unknown'),
+  source: nullable(choice('agent', 'test', 'ci', 'user')), evidence: nullable(text) });
+const verification = choice('passed', 'failed', 'unverified');
+const execution = choice('completed', 'failed', 'cancelled', 'unknown');
+const packageVersion = nullable(pattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/));
+const evidenceRef = value => {
+  if (typeof value !== 'string' || !/^(?:run:(?:[1-9][0-9]*|task-[A-Za-z0-9][A-Za-z0-9_-]{0,79}):(?:[a-f0-9-]{36}|[a-f0-9]{64})|feedback:[a-f0-9]{64})$/.test(value)) {
+    throw Error('Invalid learning evidence reference');
+  }
+  return short(value);
+};
+function report(value) {
+  const clean = fields({
+    schemaVersion: choice(2), issue, runId, summary: text, status: execution,
+    recordedAt: timestamp, startedAt: timestamp, source: choice('interactive-session', 'manual'),
+    task: fields({ category: nullable(short), complexity: nullable(short), acceptanceCriteria: list(criterion) }),
+    configuration: fields({ baseCommit: nullable(sha), instructionsHash: nullable(hex),
+      model: nullable(short), aiContextVersion: packageVersion }),
+    usage: tokenUsage, usageByRole: fields({ root: tokenUsage, subagents: tokenUsage }),
+    outcome: fields({ verificationStatus: verification, criteria: list(outcomeCriterion),
+      criteriaMet: nullable(count), criteriaTotal: nullable(count), revisionCount: nullable(count),
+      humanInterventions: nullable(count), unresolvedFindings: nullable(count) }),
+    delegations: list(fields({ role: short, scope: text, result: text })),
+    findings: list(fields({ id: short, role: short, summary: text })),
+    checks: list(fields({ name: short, result: text })),
+    decisions: list(fields({ findingId: short, status: choice('accepted', 'rejected', 'needs-investigation', 'escalated'), reason: text })),
+  })({ ...value, usageByRole: value.usageByRole ?? { root: null, subagents: null } });
+  if (clean.task.category?.startsWith('evaluation:')) { throw Error('Evaluation trials cannot be exported as ordinary task reports'); }
+  if (clean.source === 'manual' && (clean.usage || clean.usageByRole.root || clean.usageByRole.subagents)) {
+    throw Error('Manual report cannot claim token usage');
+  }
+  if (Date.parse(clean.startedAt) > Date.parse(clean.recordedAt) ||
+      JSON.stringify(normalizeOutcome(clean.task, clean.outcome)) !== JSON.stringify(clean.outcome)) {
+    throw Error('Inconsistent report outcome or timestamps');
+  }
+  return clean;
+}
+const feedbackTypes = {
+  'user-feedback': ['accepted', 'rejected', 'needs-changes'], 'review-finding': ['reported', 'resolved', 'rejected'],
+  regression: ['reported', 'confirmed', 'resolved'], correction: ['required', 'completed'],
+  'pr-state': ['open', 'closed', 'merged'], ci: ['passed', 'failed', 'pending', 'unknown'],
+  review: ['approved', 'changes_requested', 'review_required', 'unknown'],
+};
+function feedback(value) {
+  const type = choice(...Object.keys(feedbackTypes))(value.type);
+  const github = ['pr-state', 'ci', 'review'].includes(type);
+  const source = choice(...(github ? ['github'] : type === 'user-feedback' ? ['user'] : ['user', 'agent']))(value.source);
+  const data = github ? fields({
+    pr: fields({ number: count, headSha: sha }),
+    ...(type === 'ci' ? { checks: list(fields({ name: short, result: choice('passed', 'failed', 'pending', 'skipped', 'unknown') })) } : {}),
+    ...(type === 'review' ? { reviews: list(fields({ state: choice('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'),
+      commitSha: nullable(sha) })) } : {}),
+  })(value.data) : fields({ note: safeText(500), reference: safeText(500) })(value.data);
+  return { schemaVersion: choice(1)(value.schemaVersion), id: hex(value.id), issue: issue(value.issue),
+    runId: runId(value.runId), type, source, status: choice(...feedbackTypes[type])(value.status),
+    observedAt: nullable(timestamp)(value.observedAt), recordedAt: timestamp(value.recordedAt), data };
+}
+const proposal = fields({
+  schemaVersion: choice(1), proposalId: hex, snapshotId: hex, status: choice('PROPOSED'),
+  kind: choice('instruction', 'skill', 'test', 'documentation', 'tooling', 'workflow'),
+  scope: choice('recurring', 'single-incident'), evidenceRefs: list(evidenceRef, 20), distinctIssues: count,
+  title: short, observation: text, hypothesis: text, uncertainty: text,
+  targetPath: value => {
+    if (typeof value !== 'string' || !/^[a-zA-Z0-9._/-]+$/.test(value) ||
+        value.split('/').some(part => !part || part === '.' || part === '..')) { throw Error('Unsafe proposal target'); }
+    return safeText(250)(value);
+  },
+  proposedChange: text, expectedEffect: text, risks: text,
+  evaluations: list(fields({ task: safeText(500), criterion: safeText(500), regression: safeText(500) }), 5),
+});
+const review = fields({
+  schemaVersion: choice(1), reviewId: hex, proposalId: hex, snapshotId: hex, baselineCommit: sha, independent: bool,
+  verdict: choice('PASS_FOR_EVALUATION', 'CHANGES_REQUIRED', 'REJECTED', 'INCONCLUSIVE'),
+  checks: list(fields({ id: choice('evidence', 'generalization', 'instructions', 'scope', 'security', 'evaluation'),
+    status: choice('pass', 'revise', 'fail', 'unknown'), evidenceRefs: list(evidenceRef), notes: text }), 6),
+  conclusion: text,
+});
+const trial = fields({ issue, runId, status: execution, totalTokens: nullable(count), criteria: list(outcomeCriterion) });
+const evaluation = fields({
+  schemaVersion: choice(1), evaluationId: hex, planId: hex, proposalId: hex, reviewId: hex, snapshotId: hex,
+  aiContextVersion: packageVersion, baselineCommit: sha, candidateCommit: sha, independent: bool,
+  comparable: bool, candidateMatches: bool, improved: count, regression: bool, incomplete: bool,
+  verdict: choice('FAILED', 'INCONCLUSIVE', 'PASS_FOR_APPROVAL'),
+  rows: list(fields({ taskId: short, kind: choice('target', 'control'), baseline: trial, candidate: trial, notes: text }), 15),
+  conclusion: text,
+});
+const evaluationPlan = fields({
+  schemaVersion: choice(1), planId: hex, proposalId: hex, reviewId: hex, snapshotId: hex, aiContextVersion: packageVersion,
+  baselineCommit: sha, candidateCommit: sha, targetPath: short, model: short, createdAt: timestamp,
+  tasks: list(fields({ id: short, kind: choice('target', 'control'), criteria: list(criterion),
+    issues: fields({ baseline: count, candidate: count }) }), 15),
+});
+function activation(value) {
+  const stage = pattern(/^(?:decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rolled-back)$/)(value.stage);
+  // Only an audit observation, never an actual approval/activation receipt.
+  return { schemaVersion: choice(1)(value.schemaVersion), eventId: hex(value.eventId),
+    identity: fields({ proposalId: hex, baselineCommit: sha })(value.identity),
+    stage, decision: stage === 'decision' ? choice('APPROVED', 'REJECTED')(value.data?.decision ?? value.decision) : null };
+}
+const monitorStatus = choice('DEGRADED', 'IMPROVED', 'STABLE', 'INSUFFICIENT_DATA');
+const metrics = ['success', 'tokens', 'revisions', 'interventions', 'unresolved', 'ciFailure'];
+const cohortSummary = fields({ issues: count, metrics: fields(Object.fromEntries(metrics.map(key =>
+  [key, fields({ known: count, unknown: count, mean: nullable(number) })]))),
+  confirmedRegressionIssues: count, regressionFeedbackIssues: count, observedAcceptanceIssues: count });
+const monitoring = fields({
+  schemaVersion: choice(1), resultId: hex, planId: hex, activationId: hex, asOf: timestamp,
+  rolledBack: bool, windowComplete: bool, status: monitorStatus,
+  recommendation: choice('ACTIVATION_ALREADY_ROLLED_BACK', 'REVIEW_AND_CONSIDER_MANUAL_ROLLBACK',
+    'COLLECT_MORE_COMPARABLE_REPORTS', 'CONTINUE_MONITORING'),
+  baseline: cohortSummary, post: cohortSummary,
+  comparisons: fields(Object.fromEntries(metrics.map(key => [key, fields({ status: monitorStatus, delta: nullable(number) })]))),
+});
+const monitoringPlan = fields({
+  schemaVersion: choice(1), planId: hex, activationId: hex, proposalId: hex, aiContextVersion: packageVersion,
+  primaryMetric: choice(...metrics), mergeCommit: sha, preparedAt: timestamp, followupDays: count, minIssues: count,
+  windows: fields({ baseline: list(timestamp, 2), post: list(timestamp, 2) }),
+});
+export const kinds = {
+  report: { dir: 'reports', prefix: 'run', key: 'runId', normalize: report },
+  feedback: { dir: 'feedback', prefix: 'event', key: 'id', normalize: feedback },
+  proposal: { dir: 'learning/proposals', prefix: 'proposal', key: 'proposalId', normalize: proposal },
+  review: { dir: 'learning/reviews', prefix: 'review', key: 'reviewId', normalize: review },
+  'evaluation-plan': { dir: 'learning/evaluations/plans', prefix: 'plan', key: 'planId', normalize: evaluationPlan },
+  evaluation: { dir: 'learning/evaluations/results', prefix: 'evaluation', key: 'evaluationId', normalize: evaluation },
+  activation: { dir: 'activation', prefix: 'event', key: 'eventId', normalize: activation },
+  'monitoring-plan': { dir: 'monitoring/plans', prefix: 'plan', key: 'planId', normalize: monitoringPlan },
+  monitoring: { dir: 'monitoring/results', prefix: 'result', key: 'resultId', normalize: monitoring },
+};
+export const projectId = pattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
+export function createRecord(id, kind, value) {
+  if (!Object.hasOwn(kinds, kind)) { throw Error('Unknown project artifact kind'); }
+  const spec = kinds[kind];
+  const record = spec.normalize(object(value));
+  const body = { schemaVersion: 1, projectId: projectId(id), kind, record };
+  const entry = { ...body, checksum: digest(JSON.stringify(body)) };
+  const key = spec.dir + '/' + spec.prefix + '-' + record[spec.key] + '.json';
+  const content = json(entry);
+  if (Buffer.byteLength(content) > maxArtifactBytes) { throw Error('Project artifact exceeds size limit'); }
+  return { key, content, entry };
+}
+export function parseRecord(id, key, content) {
+  if (typeof content !== 'string' || Buffer.byteLength(content) > maxArtifactBytes) { throw Error('Invalid project artifact size'); }
+  let candidate;
+  try {
+    const value = JSON.parse(content);
+    if (value.projectId !== id) { throw Error('Project ID mismatch'); }
+    candidate = createRecord(id, value.kind, value.record);
+    if (candidate.key !== key || candidate.content !== content) { throw Error('Artifact path, schema or checksum mismatch'); }
+  } catch { throw Error('Invalid project artifact: ' + key); }
+  return candidate.entry;
+}

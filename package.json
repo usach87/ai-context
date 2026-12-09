@@ -44,10 +44,9 @@
     "self-improvement/monitoring/index.mjs",
     "self-improvement/learning/index.mjs",
     "self-improvement/learning/proposal.schema.json",
-    "self-improvement/storage/remote-config.mjs",
-    "self-improvement/storage/projection.mjs",
-    "self-improvement/storage/github.mjs",
-    "self-improvement/storage/sync.mjs",
+    "self-improvement/storage/project-config.mjs",
+    "self-improvement/storage/project-records.mjs",
+    "self-improvement/storage/project-storage.mjs",
     "self-improvement/storage/README.md",
     "self-improvement/storage/README.ru.md"
   ],
