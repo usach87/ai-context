@@ -76,7 +76,7 @@ function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || ['--help', '-h', 'help'].includes(command)) {
-    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring, storage init|status|pull|push|sync|list\nSee package self-improvement/README.md.');
+    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback, learning, review, evaluation, activation, monitoring, storage init|status|pull|push|sync|list|preview\nSee package self-improvement/README.md.');
     return;
   }
   if (command === '--version') { console.log(version); return; }

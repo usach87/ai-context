@@ -30,9 +30,17 @@ const bool = value => {
   if (typeof value !== 'boolean') { throw Error('Invalid remote projection boolean'); }
   return value;
 };
-const usage = value => value == null ? null : Object.fromEntries(
-  ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens']
-    .map(key => [key, count(value[key])]));
+const usage = value => {
+  if (value == null) { return null; }
+  if (typeof value !== 'object' || Array.isArray(value)) { throw Error('Invalid token usage'); }
+  return Object.fromEntries(
+    ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens']
+      .map(key => {
+        const number = count(value[key]);
+        if (number === null) { throw Error('Incomplete token usage'); }
+        return [key, number];
+      }));
+};
 const version = value => {
   if (value == null) { return null; }
   if (typeof value !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value)) { throw Error('Invalid package version'); }
@@ -47,8 +55,8 @@ const feedbackStatuses = {
   ci: ['passed', 'failed', 'pending', 'unknown'],
   review: ['approved', 'changes_requested', 'review_required', 'unknown'],
 };
-const kinds = ['report', 'feedback', 'proposal', 'review', 'evaluation', 'monitoring'];
-export const artifactPattern = /^(report|feedback|proposal|review|evaluation|monitoring)-([a-f0-9]{64})\.json$/;
+const kinds = ['report', 'feedback', 'proposal', 'review', 'evaluation', 'activation', 'monitoring'];
+export const artifactPattern = /^(report|feedback|proposal|review|evaluation|activation|monitoring)-([a-f0-9]{64})\.json$/;
 
 function payload(kind, data) {
   switch (kind) {
@@ -81,6 +89,9 @@ function payload(kind, data) {
       verdict: enumValue(data.verdict, ['PASS_FOR_EVALUATION', 'CHANGES_REQUIRED', 'REJECTED', 'INCONCLUSIVE']) };
     case 'evaluation': return { proposalId: hashValue(data.proposalId), independent: bool(data.independent),
       comparable: bool(data.comparable), verdict: enumValue(data.verdict, ['FAILED', 'INCONCLUSIVE', 'PASS_FOR_APPROVAL']) };
+    case 'activation': return { proposalId: hashValue(data.proposalId),
+      stage: enumValue(data.stage, ['decision', 'cancelled', 'pr', 'ready', 'activated', 'rollback-plan', 'rolled-back']),
+      decision: enumValue(data.decision, data.stage === 'decision' ? ['APPROVED', 'REJECTED'] : [null]) };
     case 'monitoring': return { activationId: hashValue(data.activationId), asOf: date(data.asOf),
       windowComplete: bool(data.windowComplete),
       status: enumValue(data.status, ['DEGRADED', 'IMPROVED', 'STABLE', 'INSUFFICIENT_DATA']) };
@@ -180,5 +191,15 @@ export function collectArtifacts(store, projectId) {
       return envelope(kind, hashValue(record[idKey]), record);
     });
   }
+  files('learning/activation', /^([a-f0-9]{64})-([a-f0-9]{40})-(decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rolled-back)\.json$/, (event, match) => {
+    if (event.schemaVersion !== 1 || event.identity?.proposalId !== match[1] ||
+        event.identity?.baselineCommit !== match[2] || event.stage !== match[3]) {
+      throw Error('Local activation metadata identity/version mismatch');
+    }
+    const stage = event.stage.startsWith('ready-') ? 'ready' :
+      event.stage.startsWith('rollback-plan-') ? 'rollback-plan' : event.stage;
+    return envelope('activation', hashValue(event.eventId), { proposalId: event.identity.proposalId,
+      stage, decision: stage === 'decision' ? event.data?.decision : null });
+  });
   return output;
 }

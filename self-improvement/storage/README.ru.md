@@ -35,6 +35,7 @@ Contents (чтение для status/pull, запись для init/push/sync). 
 ```sh
 npx --no-install ai-context storage init
 npx --no-install ai-context storage status
+npx --no-install ai-context storage preview --limit=50
 npx --no-install ai-context storage push
 npx --no-install ai-context storage pull
 npx --no-install ai-context storage sync
@@ -43,7 +44,8 @@ npx --no-install ai-context storage list --limit=50
 
 Init создаёт orphan-ветку только с manifest.json либо проверяет существующую ветку.
 Status показывает количество локальных, удалённых и ожидающих синхронизации записей.
-List читает локальный кэш без сети. Push/pull/sync запускаются явно; никакой автоматической
+Preview показывает локальные разрешённые кандидаты на отправку без сети (включая уже
+отправленные); list читает локальный кэш без сети. Push/pull/sync запускаются явно; никакой автоматической
 отправки при завершении задачи нет. При недоступности GitHub локальная работа продолжается.
 Повторная синхронизация идемпотентна.
 
@@ -54,14 +56,15 @@ List читает локальный кэш без сети. Push/pull/sync за
 - Feedback: тип, статус, источник, время, хеш ссылки на запуск.
 - Learning Proposal, Review, Evaluation и Monitoring: разрешённые статусы и идентификаторы,
   без текста, доказательств, промптов, команд, путей и сырых логов.
-- Approval/Activation/Rollback receipts, секреты и сессии Codex не передаются.
+- Activation: только тип этапа, решение и идентификаторы; сами Approval/Activation/Rollback
+  receipts, секреты и сессии Codex не передаются.
 
 Ветка содержит manifest.json (версия схемы, projectId, ID GitHub-репозитория) и неизменяемые
 artifacts/<kind>-<id>.json. Данные не сливаются с main. Записи получаются в изолированный
 remote-cache внутри Local Storage. Они не подменяют доверенные локальные доказательства
 и не дают права на прохождение learning-gates. Это не полная резервная копия.
 Семантический анализ накопленного удалённого опыта, согласованный экспорт текста,
-экспорт метаданных активации и автоматические триггеры — последующие этапы.
+и автоматические триггеры — последующие этапы.
 
 Приватность проверяется перед каждой записью; отдельная ветка не является отдельной
 границей доступа. Нельзя менять visibility репозитория, где уже хранится опыт.

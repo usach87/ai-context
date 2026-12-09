@@ -96,14 +96,15 @@ export class RemoteSync {
     const local = this.local();
     let attempts = 0;
     let uploaded = 0;
+    let downloaded = 0;
     // Batches are atomic at the ref; a failed network response can be retried idempotently.
     while (true) {
       const { snapshot } = this.inspect();
       if (!snapshot) { throw Error('Initialize remote storage first'); }
       const pending = this.pending(snapshot, local);
-      if (!pending.size) { return { uploaded, remaining: 0, head: snapshot.head }; }
+      if (!pending.size) { return { uploaded, downloaded, remaining: 0, head: snapshot.head }; }
       // Validate existing remote history and cache before appending.
-      this.pullUnlocked();
+      downloaded += this.pullUnlocked().downloaded;
       const batch = new Map([...pending].slice(0, 100));
       try {
         this.remote.publish(snapshot, batch);
@@ -117,27 +118,30 @@ export class RemoteSync {
   }
   push() { return this.store.withLock('remote-sync.lock', () => {
     const result = this.pushUnlocked();
-    return { ...result, ...this.pullUnlocked() };
+    const pulled = this.pullUnlocked();
+    return { ...result, ...pulled, downloaded: result.downloaded + pulled.downloaded };
   }); }
   sync() { return this.store.withLock('remote-sync.lock', () => {
     const first = this.pullUnlocked();
     const pushed = this.pushUnlocked();
     const last = this.pullUnlocked();
-    return { ...pushed, downloaded: first.downloaded + last.downloaded, remote: last.remote, head: last.head };
+    return { ...pushed, downloaded: first.downloaded + pushed.downloaded + last.downloaded, remote: last.remote, head: last.head };
   }); }
-  list(limit = 50) {
+  preview(limit = 50) { return this.records(this.local(), limit); }
+  list(limit = 50) { return this.records(this.cached(), limit); }
+  records(records, limit) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) { throw Error('Invalid list limit (1–1000)'); }
-    const cached = this.cached();
-    return { total: cached.size, artifacts: [...cached].slice(0, limit).map(([name, text]) => parseArtifact(name, text)) };
+    return { total: records.size, artifacts: [...records].slice(0, limit).map(([name, text]) => parseArtifact(name, text)) };
   }
 }
 export function runCli(project) {
   const [action, ...args] = process.argv.slice(2);
-  if (!['init', 'status', 'pull', 'push', 'sync', 'list'].includes(action) ||
-      (action === 'list' ? args.length > 1 || args.some(arg => !/^--limit=[0-9]+$/.test(arg)) : args.length > 0)) {
-    throw Error('Usage: storage init|status|pull|push|sync|list [--limit=N (list only)]');
+  const listing = ['list', 'preview'].includes(action);
+  if (!['init', 'status', 'pull', 'push', 'sync', 'list', 'preview'].includes(action) ||
+      (listing ? args.length > 1 || args.some(arg => !/^--limit=[0-9]+$/.test(arg)) : args.length > 0)) {
+    throw Error('Usage: storage init|status|pull|push|sync|list|preview [--limit=N (list/preview only)]');
   }
   const sync = new RemoteSync(project);
-  const result = action === 'list' ? sync.list(args.length ? Number(args[0].slice(8)) : undefined) : sync[action]();
+  const result = listing ? sync[action](args.length ? Number(args[0].slice(8)) : 50) : sync[action]();
   console.log(JSON.stringify(result, null, 2));
 }

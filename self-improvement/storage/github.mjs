@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { dataBranch } from './remote-config.mjs';
+import { dataBranch, validateRemote } from './remote-config.mjs';
 import { artifactPattern, maxRecords, maxArtifactBytes, json, parseArtifact } from './projection.mjs';
 
 const shaPattern = /^[a-f0-9]{40}$/;
@@ -32,6 +32,10 @@ export function ghApi(method, endpoint, body) {
 // All mutations are on a dedicated ref and never force-update or modify source code.
 export class GitHubStorage {
   constructor({ repository, projectId }, api = ghApi) {
+    validateRemote({ enabled: true, adapter: 'github', repository });
+    if (typeof projectId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(projectId)) {
+      throw Error('Invalid remote project ID');
+    }
     this.repository = repository;
     this.projectId = projectId;
     this.api = api;
@@ -127,7 +131,10 @@ export class GitHubStorage {
     const commit = sha(this.mutate('POST', 'commits', { message: 'Append AI Context artifact projections',
       tree, parents: [sha(snapshot.head)] }).sha);
     // The branch head can advance in parallel; the non-force ref update rejects divergent commits.
-    this.mutate('PATCH', 'refs/heads/' + dataBranch, { sha: commit, force: false });
+    const updated = this.mutate('PATCH', 'refs/heads/' + dataBranch, { sha: commit, force: false });
+    if (updated.ref !== 'refs/heads/' + dataBranch || updated.object?.sha !== commit) {
+      throw Error('Remote ref update was not verified; rerun sync');
+    }
     return commit;
   }
 }

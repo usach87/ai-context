@@ -85,7 +85,7 @@ function fakeGitHub() {
       assert.equal(body.force, false);
       if (failOnce) { failOnce = false; throw new ApiError(409); }
       if (commits.get(body.sha).parents[0] !== head) { throw new ApiError(422); }
-      head = body.sha; return {};
+      head = body.sha; return { ref: 'refs/heads/ai-context-data', object: { sha: head } };
     }
     throw Error('unexpected mutation');
   };
@@ -162,4 +162,49 @@ test('unexpected remote files and truncated trees cannot be treated as data', t 
 });
 test('disabled storage never constructs a working remote sync', t => {
   assert.throws(() => new RemoteSync({ config: { ...config, storage: {} }, store: store(t) }), /disabled/);
+});
+
+test('all supported artifact kinds export only typed metadata; preview is offline', t => {
+  const s = store(t); report(s);
+  const a = 'a'.repeat(64), b = 'b'.repeat(64), c = 'c'.repeat(64), d = 'd'.repeat(64);
+  const e = 'e'.repeat(64), f = 'f'.repeat(64), baseline = '1'.repeat(40);
+  s.writeOnce('feedback.jsonl', json({ schemaVersion: 1, id: a, issue: 'task-test', runId: rid,
+    recordedAt: '2026-01-01T00:00:00Z', source: 'user', type: 'user-feedback', status: 'accepted',
+    data: { note: 'SECRET', reference: 'SECRET' } }));
+  function put(dir, name, data) {
+    s.mkdir(dir); s.writeOnce(dir + '/' + name + '.json', json({ schemaVersion: 1, ...data, note: 'SECRET' }));
+  }
+  put('learning/proposals', b, { proposalId: b, status: 'PROPOSED', scope: 'recurring', kind: 'test',
+    distinctIssues: 5, proposedChange: 'SECRET' });
+  put('learning/reviews', b + '-' + baseline, { proposalId: b, reviewId: c,
+    independent: true, verdict: 'PASS_FOR_EVALUATION', conclusion: 'SECRET' });
+  put('learning/evaluations/results', b + '-' + baseline, { proposalId: b, evaluationId: d,
+    independent: true, comparable: true, verdict: 'PASS_FOR_APPROVAL', conclusion: 'SECRET' });
+  put('learning/activation', b + '-' + baseline + '-decision', { eventId: e,
+    identity: { proposalId: b, baselineCommit: baseline }, stage: 'decision',
+    data: { decision: 'APPROVED', confirmation: 'SECRET' } });
+  put('learning/monitoring/results', f, { resultId: f, activationId: e, asOf: '2026-01-01T00:00:00Z',
+    windowComplete: false, status: 'INSUFFICIENT_DATA', selected: 'SECRET' });
+  const sync = new RemoteSync({ config, store: s }, { inspect() { throw Error('network is forbidden'); } });
+  const preview = sync.preview();
+  assert.equal(preview.total, 7);
+  assert.deepEqual(new Set(preview.artifacts.map(x => x.kind)),
+    new Set(['report', 'feedback', 'proposal', 'review', 'evaluation', 'activation', 'monitoring']));
+  assert.doesNotMatch(JSON.stringify(preview), /SECRET|secret|task-test|private feature/);
+  const reports = preview.artifacts.find(x => x.kind === 'report');
+  const feedback = preview.artifacts.find(x => x.kind === 'feedback');
+  assert.equal(reports.data.runHash, feedback.data.runHash);
+  assert.equal(sync.preview(2).artifacts.length, 2);
+  assert.throws(() => sync.preview(0), /limit/);
+});
+test('non-404 API failure does not initialize; invalid adapter repository rejected', t => {
+  const adapter = new GitHubStorage({ repository: repoName, projectId: 'example' }, (method, endpoint) => {
+    assert.equal(method, 'GET');
+    if (endpoint === 'repos/' + repoName) {
+      return { id: 123, full_name: repoName, private: true, visibility: 'private', default_branch: 'main' };
+    }
+    throw new ApiError(403);
+  });
+  assert.throws(() => new RemoteSync({ config, store: store(t) }, adapter).init(), /403/);
+  assert.throws(() => new GitHubStorage({ repository: '../public', projectId: 'example' }));
 });

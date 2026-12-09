@@ -33,6 +33,7 @@ config or local artifacts. Explicitly review the destination and who has access 
 ```sh
 npx --no-install ai-context storage init
 npx --no-install ai-context storage status
+npx --no-install ai-context storage preview --limit=50
 npx --no-install ai-context storage push
 npx --no-install ai-context storage pull
 npx --no-install ai-context storage sync
@@ -43,7 +44,8 @@ Init creates a manifest-only orphan commit and dedicated ref; an existing ref is
 only if its manifest and tree match. No force pushes, source changes, or merges. Existing
 private repository branch rules may prohibit writes: do not disable safeguards to bypass them.
 Set storage.remote.enabled=false to disable; no automatic network activity on report/init.
-Status is a read-only count preview; list is offline and reads the separate local cache.
+Status is a read-only count preview; preview shows the local allowlisted outbound candidates offline
+(including already published candidates), while list reads the separate local cache offline.
 Push/pull/sync are explicit operations. If the network fails, local reporting still works;
 rerun the sync after resolving the error. A push may have completed despite a lost response.
 
@@ -52,8 +54,8 @@ rerun the sync after resolving the error. A push may have completed despite a lo
 Remote branch: manifest.json binds schemaVersion, projectId and GitHub repository ID.
 artifacts/<kind>-<opaque-id>.json contains canonical versioned projections.
 V1 projects report v2 (outcome counts, timestamps, token totals, package version, hashed task/run IDs),
-feedback (enum status/type/source and hashed run reference), proposal/review/evaluation and monitoring
-metadata. Local task labels, free-form descriptions, prompts, file paths, commands, findings text,
+feedback (enum status/type/source and hashed run reference), proposal/review/evaluation, activation
+(stage/decision and opaque IDs only) and monitoring metadata. Local task labels, free-form descriptions, prompts, file paths, commands, findings text,
 raw events, sessions, feedback notes, proposal text, approval/activation/rollback receipts and
 credentials are NOT uploaded. Unknown report status is mapped to unknown; unsupported schemas
 fail closed or legacy reports are skipped. Missing counts remain null.
@@ -62,7 +64,7 @@ This is not a full backup or remote trusted evidence store. Imported projections
 remote-cache/<destination-hash>/artifacts inside the local store. Existing learning/review/evaluation/
 activation/monitoring gates continue using local evidence; remote claims never satisfy them.
 Use storage list to inspect shared metadata. Cross-device semantic learning and reviewed
-free-text export, activation audit export and automatic triggers are future work.
+free-text export and automatic triggers are future work.
 
 Only known canonical artifacts are read; incoming files are size/path/mode/hash/schema checked,
 unknown fields rejected. Blob SHA and local immutable cache detect conflicts and observed history
