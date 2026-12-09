@@ -7,7 +7,7 @@ import { triggerPolicy } from './policy.mjs';
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const git = (root, args, input, maxBuffer = 8 * 1024 * 1024) => execFileSync('git', args, {
   cwd: root, input, maxBuffer, stdio: ['pipe', 'pipe', 'pipe'],
-  env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1' },
+  env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1', GIT_ALLOW_PROTOCOL: '' },
 });
 const text = (root, args) => git(root, args).toString('utf8').trim();
 export function readBase({ root, config }, policy) {

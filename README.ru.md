@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.3.0; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.3.0
+# После создания тега v0.4.0; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.4.0
 npx --no-install ai-context init
 ```
 
@@ -196,3 +196,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Lifecycle Manager
 
 В v0.3.0 добавлен детерминированный локальный оркестратор задач. Существующий skill `task-reporting` вызывается через AGENTS.md и использует `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. Без дополнительных LLM-запросов, hooks, фоновых процессов, удалённой записи, автоматического изменения инструкций или merge. [Руководство](self-improvement/lifecycle/README.ru.md).
+
+## Trigger Engine (v0.4.0)
+
+Опциональные детерминированные рекомендации по закоммиченным данным Project Storage: новые уникальные задачи, неуспешные тесты/CI и ручные вмешательства. Skill task-reporting проверяет пороги в начале задачи; автоматического обучения и сетевых запросов нет. Завершённая ретроспектива закрывает только реально выбранные доказательства после merge. [Руководство](self-improvement/triggers/README.ru.md).

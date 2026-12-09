@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { check, history, prepareRetrospective, recordRetrospective } from './engine.mjs';
 
-const actions = { check: [], status: [], explain: [], history: [],
+const actions = { check: [], status: [], explain: [], history: ['limit'],
   prepare: ['recommendation', 'limit'], record: ['preparation', 'result'] };
 export function runCli(project) {
   const [action, ...args] = process.argv.slice(2);
@@ -20,7 +20,7 @@ export function runCli(project) {
   } else if (action === 'record') {
     if (!opts.result) { throw Error('Use --result=/path/to/retrospective-result.json'); }
     result = recordRetrospective(project, opts.preparation, JSON.parse(readFileSync(opts.result, 'utf8')));
-  } else { result = action === 'history' ? history(project) : check(project); }
+  } else { result = action === 'history' ? history(project, opts.limit === undefined ? 20 : Number(opts.limit)) : check(project); }
   console.log(JSON.stringify(result, null, 2));
 }
 export { check, history, prepareRetrospective, recordRetrospective };

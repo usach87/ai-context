@@ -1,0 +1,114 @@
+# Trigger Engine P0 (v0.4.0)
+
+Optional deterministic recommendations. No model calls, daemon, hooks, remote
+storage, fetch, automatic learning, instruction changes or merges. The existing
+AGENTS.md -> task-reporting skill checks once at the beginning of a task.
+The owner explicitly requests a retrospective if warranted.
+
+## Enable
+
+Merge the following configuration into the agreed base branch before use.
+Keep the existing projectId, enabled Self-Improvement and opt-in Project Storage.
+Triggers are disabled by default (including local-only projects).
+
+```json
+{
+  "selfImprovement": {
+    "triggers": {
+      "enabled": true,
+      "baseRef": "refs/heads/main",
+      "taskVolume": { "enabled": true, "minNewTasks": 5 },
+      "qaFailures": { "enabled": true, "minTasks": 3 },
+      "humanInterventions": { "enabled": true, "minTasks": 3 }
+    }
+  }
+}
+```
+
+Use a full, locally available branch or remote-tracking ref, e.g.
+refs/remotes/origin/develop. The owner chooses and maintains this trusted ref;
+the package does not fetch or prove that it is the latest server-side branch.
+The effective policy and projectId must match the committed base config.
+The engine reads bounded Git blobs at the resolved commit, not the current
+working tree, index or feature branch. Missing base or artifacts fail closed.
+Use the normal project workflow to update the base and review policy changes.
+
+## Rules
+
+- TASK_VOLUME: distinct completed task identities that have never had a completed
+  run covered by a merged retrospective. Multiple runs of the same task do not
+  inflate the count. Execution completion is not proof of verification success.
+- QA_FAILURES: distinct tasks with a newly uncovered failed criterion explicitly
+  sourced from test/CI, or newly uncovered GitHub CI failure feedback. A later
+  passing result does not erase the observed failure. Agent-only claims of failed
+  checks are not interpreted as QA failures.
+- HUMAN_INTERVENTIONS: distinct tasks with a newly uncovered run reporting a
+  positive humanInterventions count. Unknown/null is not zero or positive.
+  Failed/cancelled runs can contribute to these two quality triggers.
+
+Thresholds are integer 1–50, each rule can be disabled. Multiple signals produce
+one recommendation. The ID depends on policy and full triggering evidence, not
+an unrelated base commit. Output includes counts and at most ten example refs
+per signal; it is bounded independently of corpus size. No semantic failure
+classification, token regression, revision growth, or Monitoring integration in P0.
+
+```sh
+npx --no-install ai-context trigger check
+npx --no-install ai-context trigger status
+npx --no-install ai-context trigger explain
+npx --no-install ai-context trigger history --limit=20
+```
+
+Check/status/explain return the same read-only report: DISABLED, NOT_READY or READY.
+History returns bounded summaries in ID order (not chronological order).
+No local state is created by these commands. A READY result is a recommendation,
+not permission to invoke a model or change instructions.
+
+## Explicit retrospective
+
+After owner authorization:
+```sh
+npx --no-install ai-context trigger prepare --recommendation=RECOMMENDATION_ID
+```
+
+This prepares the existing bounded learning snapshot (default max 50 runs,
+120 KB; max 12 feedback items per run). New triggering evidence is prioritized,
+then other uncovered evidence, then historical context. Read the actual snapshot
+and analyze it using the Learning Agent skill. Existing proposal and gate rules
+are unchanged. Save any proposals through learning propose. A stale recommendation
+fails; if the base advances during analysis, prepare again. No automatic retry
+or model invocation.
+
+After actually reviewing the selected snapshot, record a sanitized result file:
+```json
+{
+  "outcome": "NO_PROPOSALS",
+  "summary": "Reviewed recurring observations; no supported improvement.",
+  "proposalIds": []
+}
+```
+
+For PROPOSALS supply the IDs of 1–20 locally validated proposals from that snapshot.
+```sh
+npx --no-install ai-context trigger record --preparation=PREPARATION_ID --result=/tmp/result.json
+npx --no-install ai-context storage preview --artifact=learning/retrospectives/RETROSPECTIVE_ID.json
+npx --no-install ai-context storage export --artifact=learning/retrospectives/RETROSPECTIVE_ID.json
+```
+
+Preview and export referenced proposals **before** the retrospective. Review the
+diff, then include it in the project's ordinary retrospective PR. The owner must
+define any feedback/retrospective-only PR exemption from the per-PR report check,
+or include the real task report for the retrospective task. Never fabricate one.
+No automatic commit/push/merge. Retrospectives and proposals are sanitized reported
+claims, not trusted gate evidence or human approval.
+
+Only committed retrospectives on the configured base suppress evidence.
+Coverage is the exact included run and feedback references, not all reports in
+the base, all matching triggers or truncated items. Old reports remain available
+as context; late feedback and new runs can trigger again. Below-threshold leftovers
+wait for more evidence. A bounded snapshot may cover only part of a recommendation.
+Repeated checks are read-only and stable; a local preparation may only be recorded
+once (identical retry is safe). Separate agents can still prepare overlapping
+retrospectives before either PR merges; coordinate through normal PR review.
+There is no distributed exactly-once guarantee. A committed result with no
+proposals also consumes coverage. A failed/incomplete analysis must not be recorded.

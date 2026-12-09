@@ -1,7 +1,7 @@
 import { triggerPolicy, rules } from './policy.mjs';
 import { readBase } from './base.mjs';
-import { hash, prepare, readSnapshot, readProposal, writeImmutable } from '../learning/index.mjs';
-import { createRecord } from '../storage/project-records.mjs';
+import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../learning/index.mjs';
+import { createRecord, json } from '../storage/project-records.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 export const runRef = report => 'run:' + report.issue + ':' + report.runId;
@@ -68,14 +68,22 @@ function inspect(project) {
 }
 function publicResult(result) {
   const { internal, records, ...value } = result;
-  return value;
+  if (value.status === 'DISABLED') { return value; }
+  const compact = ({ evidenceRefs, ...signal }) => ({ ...signal, evidenceCount: evidenceRefs.length,
+    evidenceRefs: evidenceRefs.slice(0, 10), omittedEvidence: Math.max(0, evidenceRefs.length - 10) });
+  return { ...value, reasons: value.reasons.map(compact), signals: value.signals.map(compact) };
 }
 export function check(project) { return publicResult(inspect(project)); }
-export function history(project) {
+export function history(project, limit = 20) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) { throw Error('History limit must be 1–100'); }
   const result = inspect(project);
   if (result.status === 'DISABLED') { return { status: 'DISABLED', retrospectives: [] }; }
   return { baseRef: result.baseRef, baseCommit: result.baseCommit,
-    retrospectives: result.internal.history.sort((a,b) => a.retrospectiveId.localeCompare(b.retrospectiveId)) };
+    total: result.internal.history.length,
+    retrospectives: result.internal.history.sort((a,b) => a.retrospectiveId.localeCompare(b.retrospectiveId))
+      .slice(0, limit).map(item => ({ retrospectiveId: item.retrospectiveId, baseCommit: item.baseCommit,
+        snapshotId: item.snapshotId, reasons: item.reasons, outcome: item.outcome,
+        coveredRuns: item.runRefs.length, coveredFeedback: item.feedbackRefs.length, proposalIds: item.proposalIds })) };
 }
 function selectedEvidence(result) {
   const { reports, feedback, freshRuns, freshFeedback, coveredFeedback } = result.internal;
@@ -97,7 +105,7 @@ function selectedEvidence(result) {
   const ordered = [...priority].map(ref => {
     const entry = reports.get(ref);
     if (!entry) { throw Error('Trigger evidence has no parent run'); }
-    return { report: entry.record, digest: hash(entry), provenance: 'project-reported' };
+    return { report: entry.record, digest: hash(json(entry)), provenance: 'project-reported' };
   });
   // buildSnapshot reverses feedback per run. Prioritize unreviewed feedback, oldest first,
   // so its per-run bound cannot permanently hide older unreviewed events.
@@ -117,8 +125,10 @@ export function prepareRetrospective(project, recommendationId, limit = 50) {
   if (!snapshot.runs.length) { throw Error('No evidence fits the bounded learning snapshot'); }
   const payload = { schemaVersion: 1, projectId: project.config.projectId,
     baseCommit: result.baseCommit, policyHash: result.policyHash, recommendationId,
-    reasons: result.reasons.map(item => item.type), snapshotId: snapshot.snapshotId };
+    reasons: result.reasons.map(item => item.type), snapshotId: snapshot.snapshotId, limit };
   const preparationId = hash(payload);
+  const pending = 'learning/trigger-results/' + preparationId + '.json';
+  if (project.store.exists(pending)) { throw Error('This preparation already has a local retrospective result; export it and merge before repeating analysis'); }
   writeImmutable(project.store, 'learning/trigger-preparations', preparationId + '.json', { ...payload, preparationId });
   return { preparationId, snapshotId: snapshot.snapshotId, path, coverage: snapshot.coverage,
     baseCommit: result.baseCommit, reasons: payload.reasons };
@@ -140,14 +150,8 @@ export function recordRetrospective(project, preparationId, input) {
   }
   const snapshot = readSnapshot(project.store, prep.snapshotId);
   // Verify frozen snapshot is still derived from precisely the selected base data.
-  const expected = prepare(project.store, snapshot.coverage.selectedRuns, selectedEvidence(result)).snapshot;
-  if (expected.snapshotId !== snapshot.snapshotId) {
-    // When the byte budget limited the original window, its requested limit was larger.
-    const originalLimit = snapshot.coverage.selectedRuns + snapshot.coverage.byteBudgetExcludedRuns;
-    if (prepare(project.store, originalLimit, selectedEvidence(result)).snapshot.snapshotId !== snapshot.snapshotId) {
-      throw Error('Snapshot no longer matches frozen base evidence');
-    }
-  }
+  const expected = buildSnapshot(project.store, prep.limit, selectedEvidence(result));
+  if (expected.snapshotId !== snapshot.snapshotId) { throw Error('Snapshot no longer matches frozen base evidence'); }
   if (!Array.isArray(input.proposalIds) || input.proposalIds.length > 20 ||
       new Set(input.proposalIds).size !== input.proposalIds.length ||
       !['NO_PROPOSALS', 'PROPOSALS'].includes(input.outcome) ||

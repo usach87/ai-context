@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.3.0 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.3.0
+# After the v0.4.0 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.0
 npx --no-install ai-context init
 ```
 
@@ -141,3 +141,7 @@ architecture, storage, safety gates, upgrade and limits.
 ## Task Lifecycle Manager
 
 Version 0.3.0 adds a deterministic local task orchestrator. The existing per-PR `task-reporting` skill invokes it through AGENTS.md: `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. No additional model calls, daemon, hooks, remote storage writes, automatic instruction changes or merges. See [Lifecycle Manager](self-improvement/lifecycle/README.md).
+
+## Trigger Engine (v0.4.0)
+
+Optional deterministic recommendations based on committed Project Storage: new distinct tasks, failed test/CI criteria and human interventions. The task-reporting skill checks once at task start; no automatic learning or network. A completed, explicitly recorded retrospective consumes only its selected evidence after merge. [Guide](self-improvement/triggers/README.md).

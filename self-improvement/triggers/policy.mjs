@@ -19,7 +19,7 @@ export function triggerPolicy(config) {
       input.baseRef.endsWith('/'))) { throw Error('Trigger baseRef must be a full local branch or remote-tracking ref'); }
   const policy = { enabled: input.enabled, baseRef: input.baseRef ?? null };
   for (const [, name, field, fallback] of rules) {
-    const rule = input[name] ?? {};
+    const rule = input[name] === undefined ? {} : input[name];
     keys(rule, ['enabled', field]);
     const enabled = rule.enabled ?? true;
     const threshold = rule[field] ?? fallback;

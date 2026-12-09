@@ -226,6 +226,9 @@ export function validateRetrospectiveLinks(records) {
     else if (kind === 'proposal') { proposals.set(record.proposalId, record.snapshotId); }
     else if (kind === 'retrospective') { retrospectives.push(record); }
   }
+  for (const parent of feedback.values()) {
+    if (!runs.has(parent)) { throw Error('Project feedback has no matching report'); }
+  }
   for (const record of retrospectives) {
     const covered = new Set(record.runRefs);
     if (record.runRefs.some(ref => !runs.has(ref)) ||

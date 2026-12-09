@@ -135,3 +135,5 @@ Allowlist и эвристический сканер не гарантируют
 [English technical guide](README.md).
 
 Для новых обычных PR в v0.3.0 используйте [Lifecycle Manager](../lifecycle/README.ru.md) через task-reporting. Низкоуровневые команды выше остаются для явного экспорта существующих запусков и артефактов обучения.
+
+В v0.4.0 добавлены неизменяемые `learning/retrospectives/retrospective-<id>.json`. Сначала экспортируйте связанные предложения; валидатор проверяет ссылки на отчёты, feedback и предложения. См. [Trigger Engine](../triggers/README.ru.md). Это история анализа, а не подтверждение активации.
