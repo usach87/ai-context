@@ -1,0 +1,519 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "issue",
+    "runId",
+    "type",
+    "source",
+    "status",
+    "observedAt",
+    "data",
+    "id",
+    "recordedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "issue": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "string",
+          "pattern": "^task-[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$"
+        }
+      ]
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9-]{36}|[a-f0-9]{64})$"
+    },
+    "type": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "observedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "recordedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "user-feedback"
+        },
+        "source": {
+          "enum": [
+            "user"
+          ]
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "needs-changes"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note",
+            "reference"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "review-finding"
+        },
+        "source": {
+          "enum": [
+            "agent",
+            "user"
+          ]
+        },
+        "status": {
+          "enum": [
+            "reported",
+            "resolved",
+            "rejected"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note",
+            "reference"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "regression"
+        },
+        "source": {
+          "enum": [
+            "agent",
+            "user"
+          ]
+        },
+        "status": {
+          "enum": [
+            "reported",
+            "confirmed",
+            "resolved"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note",
+            "reference"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "correction"
+        },
+        "source": {
+          "enum": [
+            "agent",
+            "user"
+          ]
+        },
+        "status": {
+          "enum": [
+            "required",
+            "completed"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note",
+            "reference"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "pr-state"
+        },
+        "source": {
+          "enum": [
+            "github"
+          ]
+        },
+        "status": {
+          "enum": [
+            "open",
+            "closed",
+            "merged"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pr"
+          ],
+          "properties": {
+            "pr": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository",
+                "number",
+                "headSha",
+                "url"
+              ],
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "headSha": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "ci"
+        },
+        "source": {
+          "enum": [
+            "github"
+          ]
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "pending",
+            "unknown"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pr",
+            "checks"
+          ],
+          "properties": {
+            "pr": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository",
+                "number",
+                "headSha",
+                "url"
+              ],
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "headSha": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*$"
+                }
+              }
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "workflow",
+                  "status",
+                  "conclusion",
+                  "state",
+                  "startedAt",
+                  "completedAt",
+                  "result"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "workflow": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  },
+                  "conclusion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  },
+                  "state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  },
+                  "startedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "completedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "result": {
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "pending",
+                      "skipped",
+                      "unknown"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "review"
+        },
+        "source": {
+          "enum": [
+            "github"
+          ]
+        },
+        "status": {
+          "enum": [
+            "approved",
+            "changes_requested",
+            "review_required",
+            "unknown"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pr",
+            "reviews"
+          ],
+          "properties": {
+            "pr": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository",
+                "number",
+                "headSha",
+                "url"
+              ],
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "headSha": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*$"
+                }
+              }
+            },
+            "reviews": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "state",
+                  "submittedAt",
+                  "commitSha"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "state": {
+                    "enum": [
+                      "APPROVED",
+                      "CHANGES_REQUESTED",
+                      "COMMENTED",
+                      "DISMISSED",
+                      "PENDING"
+                    ]
+                  },
+                  "submittedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "commitSha": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{40}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

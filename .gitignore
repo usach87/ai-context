@@ -1,0 +1,11 @@
+node_modules/
+*.tgz
+.ai-context-data/
+.ai-context-state/
+**/issue-*-active.json
+**/issue-*-report.json
+**/issue-*-events.jsonl
+**/issue-*-run-*.json*
+**/feedback.jsonl
+**/feedback.lock
+**/usage.jsonl

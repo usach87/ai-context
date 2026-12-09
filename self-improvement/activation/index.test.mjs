@@ -1,0 +1,277 @@
+import { version } from '../version.mjs';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { prepare, saveProposal } from '../learning/index.mjs';
+import { checkIds, saveReview } from '../review/index.mjs';
+import { prepareEvaluation, recordEvaluation, taskInput } from '../evaluation/index.mjs';
+import { preview, recordDecision, linkPr, readyToMerge, recordActivation, prepareRollback,
+  recordRollback, cancelApproval, history } from './index.mjs';
+
+function fixture(t, reviewStatus = 'pass') {
+  const state = mkdtempSync(join(tmpdir(), 'example-eval-state-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'example-eval-repo-'));
+  t.after(() => {
+    rmSync(state, { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true });
+  });
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    .trim();
+  git('init', '-q');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  writeFileSync(join(cwd, 'AGENTS.md'), 'Do not bypass tests.\n');
+  const controlDir = join(cwd, 'evaluation-controls');
+  mkdirSync(controlDir, { recursive: true });
+  writeFileSync(join(cwd, 'ai-context.config.json'), JSON.stringify({
+    projectId: 'fixture-project', modules: { selfImprovement: true },
+    storage: { local: { path: state } },
+    evaluation: { controlsPath: 'evaluation-controls/controls.json' },
+    github: { repository: 'example-org/example-project', baseBranch: 'main',
+      workflow: '.github/workflows/ci.yml', requiredJobs: ['Lint', 'Tests', 'Security'] },
+  }));
+  const controls = readFileSync(new URL('../evaluation/controls.json', import.meta.url));
+  writeFileSync(join(controlDir, 'controls.json'), controls);
+  mkdirSync(join(cwd, 'tests'));
+  writeFileSync(join(cwd, 'tests/regression.test.mjs'), 'baseline\n');
+  git('add', '.');
+  git('commit', '-qm', 'baseline');
+  const baseline = git('rev-parse', 'HEAD');
+  const runId = 'a'.repeat(64);
+  const ref = 'run:1:' + runId;
+  const task = normalizeTask({});
+  archiveRun(state, 1, runId, JSON.stringify({
+    schemaVersion: 2, issue: 1, runId, recordedAt: '2026-01-01T00:00:00Z',
+    task, outcome: normalizeOutcome(task), configuration: {}, findings: [], checks: [], decisions: [],
+  }), null);
+  const { snapshot } = prepare(state);
+  const { artifact: proposal } = saveProposal(state, snapshot.snapshotId, {
+    kind: 'test', scope: 'single-incident', title: 'Add regression test', evidenceRefs: [ref],
+    observation: 'A regression was observed', hypothesis: 'A test could help', uncertainty: 'One incident',
+    targetPath: 'tests/regression.test.mjs', proposedChange: 'Test case', expectedEffect: 'Detect it',
+    risks: 'Fixture bias', evaluations: [{ task: 'Replay', criterion: 'Detect failure', regression: 'Valid case' }],
+  });
+  saveReview(state, proposal.proposalId, {
+    proposalId: proposal.proposalId, snapshotId: snapshot.snapshotId, baselineCommit: baseline,
+    reviewerRef: 'reviewer', independent: true,
+    checks: checkIds.map(id => ({ id, status: reviewStatus, notes: 'Fixture evidence',
+      evidenceRefs: ['evidence', 'generalization'].includes(id) ? [ref] : [] })),
+    conclusion: 'Review complete',
+  }, cwd);
+  // Candidate commit is made in its own detached worktree, preserving original checkout.
+  const variant = mkdtempSync(join(tmpdir(), 'example-eval-candidate-'));
+  t.after(() => rmSync(variant, { recursive: true, force: true }));
+  git('worktree', 'add', '--detach', variant, baseline);
+  writeFileSync(join(variant, 'tests/regression.test.mjs'), 'candidate\n');
+  const childGit = (...args) => execFileSync('git', args, { cwd: variant, encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  childGit('add', '.');
+  childGit('commit', '-qm', 'candidate');
+  const candidateCommit = childGit('rev-parse', 'HEAD');
+  const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures' };
+  return { state, cwd, git, childGit, variant, baseline, proposal, options };
+}
+
+function preparePlan(f) {
+  return prepareEvaluation(f.state, f.proposal.proposalId, f.options, f.cwd);
+}
+
+function trials(f, setup = {}) {
+  const { plan, runState } = preparePlan(f);
+  const pairs = plan.tasks.map(task => {
+    const pair = { taskId: task.id, notes: 'Independent fixture comparison' };
+    for (const arm of ['baseline', 'candidate']) {
+      const issue = task.issues[arm];
+      const runId = randomUUID();
+      const sessionId = setup.sessionId ?? randomUUID();
+      const taskData = taskInput(plan, task);
+      const criteria = taskData.acceptanceCriteria.map(({ id }) => ({
+        id, status: setup.status?.(task, arm, id) ??
+          (task.kind === 'target' && arm === 'baseline' && id === 'objective' ? 'failed' : 'passed'),
+        source: 'test', evidence: 'Fixture check result',
+      }));
+      const total = arm === 'baseline' ? 100 : 90;
+      const usage = { input_tokens: total - 10, cached_input_tokens: 0, output_tokens: 10,
+        reasoning_output_tokens: 0, total_tokens: total };
+      const report = {
+        schemaVersion: 2, source: 'interactive-session', issue, runId, sessionId,
+        startedAt: plan.createdAt, recordedAt: plan.createdAt, task: taskData, status: 'completed',
+        outcome: normalizeOutcome(taskData, { criteria }), configuration: {
+          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
+        }, usage, eventCount: 1,
+      };
+      setup.mutate?.(report, task, arm);
+      const event = { type: 'token_usage_record', payload: { usage } };
+      archiveRun(runState, issue, runId, JSON.stringify(report), JSON.stringify(event) + '\n');
+      pair[arm + 'RunId'] = runId;
+    }
+    return pair;
+  });
+  return { plan, runState, input: { planId: plan.planId, independent: true, comparable: true,
+    candidateMatches: true, evaluatorRef: 'independent QA', pairs, conclusion: 'Observed paired comparison' } };
+}
+
+function record(f, input) {
+  return recordEvaluation(f.state, f.proposal.proposalId, input, f.cwd);
+}
+
+const jobs = [
+  'Lint', 'Tests', 'Security',
+];
+const repository = 'example-org/example-project';
+
+function ghFixture(f) {
+  const head = f.options.candidateCommit;
+  const now = new Date(Date.now() + 2000).toISOString();
+  const remote = {
+    main: f.baseline,
+    pr: { number: 42, head: { sha: head, repo: { full_name: repository, id: 8 } },
+      base: { sha: f.baseline, ref: 'main', repo: { full_name: repository, id: 8 } },
+      html_url: 'https://github.com/' + repository + '/pull/42', draft: false,
+      state: 'open', merged: false, created_at: now },
+    run: { id: 20, run_attempt: 1, run_number: 1, path: '.github/workflows/ci.yml', event: 'pull_request',
+      head_sha: head, pull_requests: [{ number: 42, base: { ref: 'main', sha: f.baseline, repo: { id: 8 } },
+        head: { sha: head, repo: { id: 8 } } }], status: 'completed', conclusion: 'success',
+      updated_at: new Date().toISOString() },
+    jobs: jobs.map(name => ({ name, status: 'completed', conclusion: 'success' })),
+  };
+  remote.execute = (bin, args) => {
+    assert.equal(bin, 'gh');
+    const path = args.at(-1);
+    assert.ok(path.startsWith('repos/' + repository + '/'));
+    assert.equal(args.includes('--method'), false);
+    if (path.endsWith('/git/ref/heads/main')) {
+      return JSON.stringify({ ref: 'refs/heads/main', object: { type: 'commit', sha: remote.main } });
+    }
+    if (path.includes('/pulls/')) { return JSON.stringify(remote.pr); }
+    if (path.includes('/actions/runs?')) {
+      return JSON.stringify({ total_count: 1, workflow_runs: [remote.run] });
+    }
+    if (path.includes('/jobs?')) { return JSON.stringify({ total_count: remote.jobs.length, jobs: remote.jobs }); }
+    throw Error('Unexpected API request');
+  };
+  return remote;
+}
+
+function evaluated(t) {
+  const f = fixture(t);
+  const { input } = trials(f);
+  assert.equal(record(f, input).artifact.verdict, 'PASS_FOR_APPROVAL');
+  return { ...f, remote: ghFixture(f) };
+}
+
+function decide(f, decision = 'APPROVED') {
+  const phrase = (decision === 'APPROVED' ? 'APPROVE ' : 'REJECT ') + f.options.candidateCommit;
+  return recordDecision(f.state, f.proposal.proposalId, decision, phrase, f.cwd, f.remote.execute);
+}
+
+function call(f, action, ...args) {
+  return action(f.state, f.proposal.proposalId, ...args, f.cwd, f.remote.execute);
+}
+
+function merged(f) {
+  f.remote.pr.state = 'closed';
+  f.remote.pr.merged = true;
+  f.remote.pr.merged_by = { type: 'User' };
+  f.remote.pr.merge_commit_sha = f.options.candidateCommit;
+  f.remote.pr.merged_at = new Date(Date.now() + 5000).toISOString();
+  f.remote.main = f.options.candidateCommit;
+}
+
+test('manual decision, linked exact PR, complete CI and verified merge; no local changes', t => {
+  const f = evaluated(t);
+  const details = call(f, preview);
+  assert.equal(details.candidateCommit, f.options.candidateCommit);
+  assert.match(details.diff, /candidate/);
+  assert.throws(() => call(f, linkPr, 42));
+  assert.throws(() => call(f, recordDecision, 'APPROVED', 'APPROVE'), /Exact manual/);
+  const decision = decide(f);
+  assert.equal(decision.data.decision, 'APPROVED');
+  assert.equal(decide(f).eventId, decision.eventId);
+  assert.throws(() => decide(f, 'REJECTED'), /Immutable/);
+  call(f, linkPr, 42);
+  const ready = call(f, readyToMerge);
+  assert.equal(ready.data.ci.runId, 20);
+  assert.throws(() => call(f, recordActivation), /timestamp|merged/);
+  merged(f);
+  const activation = call(f, recordActivation);
+  assert.equal(activation.stage, 'activated');
+  assert.equal(activation.data.mergeCommit, f.options.candidateCommit);
+  assert.equal(call(f, recordActivation).eventId, activation.eventId);
+  assert.equal(f.git('rev-parse', 'HEAD'), f.baseline);
+  assert.equal(readFileSync(join(f.cwd, 'tests/regression.test.mjs'), 'utf8'), 'baseline\n');
+});
+
+test('rejects denied approval, changed main, wrong PR head, incomplete CI and missing premerge receipt', t => {
+  const denied = evaluated(t);
+  decide(denied, 'REJECTED');
+  assert.throws(() => call(denied, linkPr, 42), /not been approved/);
+  const f = evaluated(t);
+  decide(f);
+  f.remote.main = f.options.candidateCommit;
+  assert.throws(() => call(f, linkPr, 42), /Remote base branch changed/);
+  f.remote.main = f.baseline;
+  const head = f.remote.pr.head.sha;
+  f.remote.pr.head.sha = f.baseline;
+  assert.throws(() => call(f, linkPr, 42), /head mismatch/);
+  f.remote.pr.head.sha = head;
+  call(f, linkPr, 42);
+  f.remote.jobs.pop();
+  assert.throws(() => call(f, readyToMerge), /Required CI/);
+  f.remote.jobs = jobs.map(name => ({ name, status: 'completed', conclusion: 'success' }));
+  f.remote.run.pull_requests[0].base.sha = head;
+  assert.throws(() => call(f, readyToMerge), /exact PR head and baseline/);
+  f.remote.run.pull_requests[0].base.sha = f.baseline;
+  f.remote.run.conclusion = 'failure';
+  assert.throws(() => call(f, readyToMerge), /not successful/);
+  f.remote.run.conclusion = 'success';
+  merged(f);
+  assert.throws(() => call(f, recordActivation));
+});
+
+test('verified rollback restores only originally evaluated target', t => {
+  const f = evaluated(t);
+  decide(f);
+  call(f, linkPr, 42);
+  call(f, readyToMerge);
+  merged(f);
+  const activation = call(f, recordActivation);
+  const prep = call(f, prepareRollback);
+  assert.equal(prep.data.activationId, activation.eventId);
+  writeFileSync(join(f.variant, 'tests/regression.test.mjs'), 'baseline\n');
+  f.childGit('add', '.');
+  f.childGit('commit', '-qm', 'manual revert');
+  const rollbackHead = f.childGit('rev-parse', 'HEAD');
+  f.remote.pr = { ...f.remote.pr, number: 43, head: { ...f.remote.pr.head, sha: rollbackHead },
+    html_url: 'https://github.com/' + repository + '/pull/43', merge_commit_sha: rollbackHead,
+    created_at: new Date(Date.now() + 2000).toISOString(),
+    merged_at: new Date(Date.now() + 10000).toISOString() };
+  f.remote.run = { ...f.remote.run, head_sha: rollbackHead, pull_requests: [{ number: 43,
+    base: { ref: 'main', sha: f.options.candidateCommit, repo: { id: 8 } },
+    head: { sha: rollbackHead, repo: { id: 8 } } }] };
+  f.remote.main = rollbackHead;
+  const rollback = call(f, recordRollback, 43, rollbackHead);
+  assert.equal(rollback.stage, 'rolled-back');
+  assert.equal(rollback.data.activationId, activation.eventId);
+  assert.throws(() => call(f, prepareRollback), /Target changed/);
+});
+
+test('cancel is explicit and permanent; open PR must be manually closed', t => {
+  const f = evaluated(t);
+  decide(f);
+  call(f, linkPr, 42);
+  const phrase = 'CANCEL ' + f.options.candidateCommit;
+  assert.throws(() => call(f, cancelApproval, phrase), /Close the unmerged PR/);
+  f.remote.pr.state = 'closed';
+  const cancelled = call(f, cancelApproval, phrase);
+  assert.equal(cancelled.stage, 'cancelled');
+  assert.equal(call(f, cancelApproval, phrase).eventId, cancelled.eventId);
+  assert.throws(() => call(f, readyToMerge), /cancelled/);
+  assert.throws(() => decide(f), /cancelled/);
+  assert.equal(history(f.state, f.proposal.proposalId, f.cwd).events.length, 3);
+});

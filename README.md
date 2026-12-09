@@ -116,3 +116,24 @@ Periodically check:
 ## License
 
 MIT. See `LICENSE`.
+
+## Optional Self-Improvement Layer
+
+The original context templates remain usable without npm. The optional Node.js toolkit adds
+local Task Report v2, telemetry, feedback, evidence-linked learning proposals, independent
+review, paired evaluation, human approval, activation and monitoring.
+
+```sh
+# After the v0.1.0 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.1.0
+npx --no-install ai-context init
+```
+
+Requires Node.js 22+. No backend, registry publication, postinstall or remote storage sync.
+Init preserves existing instructions and skills and installs lightweight, on-demand skill loaders
+in `.agents/skills/`. Per-project artifacts stay outside source control. Agents propose changes;
+review, controlled experiments and explicit human approval are mandatory before activation.
+Merge and rollback remain manual.
+
+See [Self-Improvement guide](self-improvement/README.md) for configuration, commands,
+architecture, storage, safety gates, upgrade and limits.
