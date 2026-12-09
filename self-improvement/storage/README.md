@@ -144,3 +144,5 @@ operations only. Do not rely on Git deletion for erasure.
 Limits: 10,000 records, 64 KiB per record and 64 MiB total. No automatic pruning or
 mutable indexes. Plan retention/migration before reaching these limits. No automatic
 lifecycle hooks, remote APIs, S3/Supabase adapters or automatic merge.
+
+For new normal PRs on v0.3.0, use the [Lifecycle Manager](../lifecycle/README.md) via task-reporting. The low-level storage commands above remain available for explicit exports of existing runs and learning artifacts.

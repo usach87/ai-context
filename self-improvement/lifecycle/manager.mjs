@@ -132,13 +132,14 @@ export class LifecycleManager {
         mode, sessionId, shared, checkout: this.identity, aiContextVersion: version,
         state: 'STARTING', task: normalized, createdAt: now(), updatedAt: now() };
       this.store.writeOnce(this.key(run.runId), json(run));
-      return this.summary(this.startPrepared(run));
+      try { return this.summary(this.startPrepared(run)); }
+      catch (error) { throw Error('Task start not established (runId: ' + run.runId + '): ' + error.message); }
     });
   }
   startPrepared(run) {
-    this.assertSession(run);
     let marker = this.marker(run.issue);
     if (!marker) {
+      this.assertSession(run);
       marker = executeReport(this.project, { action: 'start', issue: run.issue,
         mode: run.mode, task: run.task, expectedRunId: run.runId });
     }
@@ -227,8 +228,8 @@ export class LifecycleManager {
       const entries = this.entries(run);
       if (this.previewId(entries) !== confirmation) { throw Error('Artifact content changed; run task preview again'); }
       const paths = new ProjectStorage(this.project).write(entries);
-      if (run.state === 'PREVIEWED') {
-        run = this.transition(run, 'EXPORTED', { exportedPaths: paths });
+      if (run.state !== 'EXPORTED') {
+        run = this.transition(run, 'EXPORTED', { exportedPaths: paths, validationBase: null });
       }
       return { ...this.summary(run), paths };
     });
@@ -263,7 +264,14 @@ export class LifecycleManager {
     return this.lock(() => {
       let run = this.read(id); this.assertCheckout(run);
       if (run.state === 'STARTING') { run = this.startPrepared(run); }
-      else if (run.state === 'RUNNING') { run = this.recoverFinish(run); }
+      else if (run.state === 'RUNNING') {
+        run = this.recoverFinish(run);
+        if (run.state === 'RUNNING') {
+          const marker = this.marker(run.issue);
+          if (!marker?.managed || marker.runId !== run.runId) { throw Error('Matching active marker is missing; inspect or explicitly abandon'); }
+          this.assertSession(run);
+        }
+      }
       else if (run.state === 'ABANDONING') { run = this.completeAbandon(run); }
       const next = { STARTING: 'resume', RUNNING: 'finish', FINALIZED: run.shared ? 'preview' : 'done',
         PREVIEWED: 'export', EXPORTED: 'validate', VALIDATED: 'done', ABANDONED: 'done' }[run.state];
@@ -272,7 +280,8 @@ export class LifecycleManager {
   }
   completeAbandon(run) {
     const marker = this.marker(run.issue);
-    if (this.store.exists(this.pendingKey(run.runId)) || readArchivedRun(this.store, run.issue, run.runId)) {
+    if (this.store.exists(this.pendingKey(run.runId)) || readArchivedRun(this.store, run.issue, run.runId) ||
+        this.store.exists('events/issue-' + run.issue + '-run-' + run.runId + '.jsonl')) {
       throw Error('Run has finished evidence; use resume instead of abandon');
     }
     if (marker && (!marker.managed || marker.runId !== run.runId)) {
@@ -289,7 +298,8 @@ export class LifecycleManager {
       if (!['STARTING', 'RUNNING'].includes(run.state) || typeof reason !== 'string' || !reason.trim() || reason.length > 500) {
         throw Error('Only unfinished runs may be abandoned with an explicit reason');
       }
-      if (this.store.exists(this.pendingKey(id)) || readArchivedRun(this.store, run.issue, id)) {
+      if (this.store.exists(this.pendingKey(id)) || readArchivedRun(this.store, run.issue, id) ||
+          this.store.exists('events/issue-' + run.issue + '-run-' + id + '.jsonl')) {
         throw Error('Run has finished evidence; use resume instead of abandon');
       }
       const marker = this.marker(run.issue);

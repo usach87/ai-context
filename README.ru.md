@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.2.0; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.2.0
+# После создания тега v0.3.0; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.3.0
 npx --no-install ai-context init
 ```
 
@@ -184,7 +184,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
   контроль доступа и защиту ветки GitHub.
 - Нет самостоятельного LLM/backend, автоматического обучения, postinstall,
   публикации в NPM Registry, авто-merge или автоматического rollback.
-- Project Storage v0.2.0: опциональный экспорт очищенного опыта в `.ai-context/`
+- Project Storage v0.3.0: опциональный экспорт очищенного опыта в `.ai-context/`
   каждого проекта. Обычные PR передают записи через Git, пакет не пишет в удалённый
   репозиторий. При включении init добавляет skill task-reporting и маркированное правило
   в AGENTS.md. Подробности: [Project Storage](self-improvement/storage/README.ru.md).
@@ -192,3 +192,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 [Техническое руководство](self-improvement/README.md) содержит полный контракт
 конфигурации, синтетические JSON-примеры, порядок запуска каждого gate, структуру
 хранилища и ограничения.
+
+## Lifecycle Manager
+
+В v0.3.0 добавлен детерминированный локальный оркестратор задач. Существующий skill `task-reporting` вызывается через AGENTS.md и использует `task start`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. Без дополнительных LLM-запросов, hooks, фоновых процессов, удалённой записи, автоматического изменения инструкций или merge. [Руководство](self-improvement/lifecycle/README.ru.md).

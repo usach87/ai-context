@@ -155,7 +155,16 @@ export function executeReport({ root, config, store: state }, options) {
       throw Error('Use start|finish --issue=N or --task-id=ID inside the active Codex session');
     }
     const plan = options.plan;
-    if (expectedRunId !== undefined && !/^[a-f0-9-]{36}$/.test(expectedRunId)) { throw Error('Invalid managed run ID'); }
+    if (expectedRunId !== undefined && (!/^[a-f0-9-]{36}$/.test(expectedRunId) || plan)) { throw Error('Invalid managed run ID or evaluation plan'); }
+    if (expectedRunId === undefined && !plan && action === 'start' && state.exists('lifecycle/runs')) {
+      for (const name of state.list('lifecycle/runs').filter(name => /^[a-f0-9-]{36}\.json$/.test(name))) {
+        const run = JSON.parse(state.read('lifecycle/runs/' + name));
+        if (['STARTING', 'RUNNING', 'ABANDONING'].includes(run.state) &&
+            (run.issue === issue || (!manual && run.sessionId === sessionId))) {
+          throw Error('An unfinished Lifecycle Manager run owns this task or session');
+        }
+      }
+    }
     const projectStore = state;
     if (plan) {
       if (manual) { throw Error('Evaluation trials require real Codex telemetry'); }
@@ -166,10 +175,10 @@ export function executeReport({ root, config, store: state }, options) {
     let records = [];
     let events = [];
     if (!manual) {
-      const match = readdirSync(sessions, { recursive: true }).find(name =>
+      const matches = readdirSync(sessions, { recursive: true }).filter(name =>
         name.endsWith(`${sessionId}.jsonl`));
-      if (!match) { throw Error('Current Codex session trace was not found; usage unavailable'); }
-      records = readSessionRecords(join(sessions, match));
+      if (matches.length !== 1) { throw Error('Current Codex session trace missing or ambiguous; usage unavailable'); }
+      records = readSessionRecords(join(sessions, matches[0]));
       events = sessionEvents(records, sessionId).filter(event => event.payload?.thread_id === sessionId);
     }
     state.mkdir();
