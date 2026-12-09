@@ -5,7 +5,7 @@ import { join, posix } from 'node:path';
 import { LocalStorage } from './index.mjs';
 import { projectDirectory, validateProjectStorage } from './project-config.mjs';
 import { createRecord, parseRecord, projectId, runId, kinds, digest, json,
-  maxArtifactBytes, maxRecords, maxStoreBytes } from './project-records.mjs';
+  maxArtifactBytes, maxRecords, maxStoreBytes, validateRetrospectiveLinks } from './project-records.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { readFeedback, requireRun } from '../feedback/index.mjs';
 
@@ -84,6 +84,7 @@ export class ProjectStorage {
         throw Error('Project feedback has no matching report');
       }
     }
+    validateRetrospectiveLinks(records);
     return { records, contents };
   }
   compareTree(base, contents) {
@@ -145,6 +146,8 @@ export class ProjectStorage {
         throw Error('Project feedback has no matching report');
       }
     }
+    validateRetrospectiveLinks(new Map([...contents].filter(([key]) => key !== manifestName)
+      .map(([key, text]) => [key, parseRecord(this.id, key, text)])));
     for (const { key, content } of entries) {
       this.store.mkdir(posix.dirname(key));
       this.store.writeOnce(key, content);
@@ -167,6 +170,7 @@ export class ProjectStorage {
 }
 
 const localArtifacts = [
+  ['retrospective', /^learning\/retrospectives\/([a-f0-9]{64})\.json$/, 'retrospectiveId'],
   ['proposal', /^learning\/proposals\/([a-f0-9]{64})\.json$/, 'proposalId'],
   ['review', /^learning\/reviews\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'reviewId'],
   ['evaluation-plan', /^learning\/evaluations\/plans\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'planId'],
@@ -188,7 +192,7 @@ export function prepareExport(project, options) {
     const value = JSON.parse(boundedRead(store, options.artifact, 2 * 1024 * 1024));
     const { [idKey]: id, ...payload } = value;
     if (digest(JSON.stringify(payload)) !== id ||
-        (kind === 'proposal' || kind === 'monitoring' ? id !== match[1] :
+        (['proposal', 'monitoring', 'retrospective'].includes(kind) ? id !== match[1] :
           kind === 'monitoring-plan' ? value.activationId !== match[1] :
           kind === 'activation' ? value.identity?.proposalId !== match[1] ||
             value.identity?.baselineCommit !== match[2] || value.stage !== match[3] :

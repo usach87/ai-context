@@ -1,6 +1,7 @@
 export { version } from './version.mjs';
 export { LocalStorage } from './storage/index.mjs';
 export { ProjectStorage } from './storage/project-storage.mjs';
+export * as triggers from './triggers/index.mjs';
 export { LifecycleManager } from './lifecycle/manager.mjs';
 export { openProject, projectRoot, readConfig } from './config.mjs';
 export * as reporting from './reporting/index.mjs';
