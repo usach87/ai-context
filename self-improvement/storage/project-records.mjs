@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { taskKey } from '../identity.mjs';
-import { normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeOutcome, normalizeTask } from '../reporting/report-v2.mjs';
 
 export const maxArtifactBytes = 64 * 1024;
 export const maxRecords = 10000;
@@ -50,7 +50,7 @@ const suspicious = [
   /(?:https?|postgres(?:ql)?|mysql|redis):\/\/[^/\s]+:[^/\s]+@/i,
   /https?:\/\/\S+[?&](?:token|key|secret|signature|sig|password)=/i,
   /(?:^|[\s"'(])(?:\/(?:Users|home|root|tmp|private|var|etc)\/|[A-Za-z]:[\\/]|~\/)/,
-  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/,
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/,
 ];
 export function safeText(max = 1000) {
   return value => {
@@ -109,6 +109,7 @@ function report(value) {
     throw Error('Manual report cannot claim token usage');
   }
   if (Date.parse(clean.startedAt) > Date.parse(clean.recordedAt) ||
+      JSON.stringify(normalizeTask(clean.task)) !== JSON.stringify(clean.task) ||
       JSON.stringify(normalizeOutcome(clean.task, clean.outcome)) !== JSON.stringify(clean.outcome)) {
     throw Error('Inconsistent report outcome or timestamps');
   }
@@ -165,7 +166,7 @@ const evaluation = fields({
 });
 const evaluationPlan = fields({
   schemaVersion: choice(1), planId: hex, proposalId: hex, reviewId: hex, snapshotId: hex, aiContextVersion: packageVersion,
-  baselineCommit: sha, candidateCommit: sha, targetPath: short, model: short, createdAt: timestamp,
+  baselineCommit: sha, candidateCommit: sha, targetPath: safeText(250), model: short, createdAt: timestamp,
   tasks: list(fields({ id: short, kind: choice('target', 'control'), criteria: list(criterion),
     issues: fields({ baseline: count, candidate: count }) }), 15),
 });
@@ -205,7 +206,7 @@ export const kinds = {
   'monitoring-plan': { dir: 'monitoring/plans', prefix: 'plan', key: 'planId', normalize: monitoringPlan },
   monitoring: { dir: 'monitoring/results', prefix: 'result', key: 'resultId', normalize: monitoring },
 };
-export const projectId = pattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
+export const projectId = value => safeText(80)(pattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/)(value));
 export function createRecord(id, kind, value) {
   if (!Object.hasOwn(kinds, kind)) { throw Error('Unknown project artifact kind'); }
   const spec = kinds[kind];

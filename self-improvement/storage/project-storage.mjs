@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
+import { join, posix } from 'node:path';
 import { LocalStorage } from './index.mjs';
 import { projectDirectory, validateProjectStorage } from './project-config.mjs';
 import { createRecord, parseRecord, projectId, runId, kinds, digest, json,
@@ -19,7 +19,7 @@ const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'ut
 const artifactName = /^[a-z]+-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;
 function boundedRead(store, key, max = maxArtifactBytes) {
   const stat = lstatSync(store.path(key));
-  if (!stat.isFile() || stat.size > max) { throw Error('Invalid artifact file or size: ' + key); }
+  if (!stat.isFile() || (stat.mode & 0o111) || stat.size > max) { throw Error('Invalid artifact file or size: ' + key); }
   const value = store.read(key);
   if (Buffer.byteLength(value) > max) { throw Error('Artifact size limit exceeded'); }
   return value;
@@ -28,7 +28,7 @@ function boundedRead(store, key, max = maxArtifactBytes) {
 export class ProjectStorage {
   constructor({ root, config }) {
     validateProjectStorage(config.storage.project);
-    if (!config.storage.project?.enabled) { throw Error('Project Storage is disabled'); }
+    if (!config.modules.selfImprovement || !config.storage.project?.enabled) { throw Error('Project Storage is disabled'); }
     this.root = realpathSync(root);
     if (this.root !== realpathSync(git(this.root, ['rev-parse', '--show-toplevel']).trim())) {
       throw Error('Project Storage requires configuration at the Git repository root');
@@ -46,7 +46,7 @@ export class ProjectStorage {
   }
   init() {
     this.assertNotIgnored([manifestName, ...Object.values(kinds).map(spec => spec.dir + '/' + spec.prefix + '-' + '0'.repeat(64) + '.json')]);
-    if (this.store.exists()) { this.read(); }
+    if (this.store.exists() && this.store.list().length) { this.read(); }
     else {
       this.store.mkdir();
       this.store.writeOnce(manifestName, this.manifest());
@@ -86,28 +86,38 @@ export class ProjectStorage {
     }
     return { records, contents };
   }
-  validate({ base, requireReport = false } = {}) {
+  compareTree(base, contents) {
+    const added = new Set(contents.keys());
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(base) ||
+        git(this.root, ['cat-file', '-t', base]).trim() !== 'commit') { throw Error('Invalid base commit'); }
+    const algorithm = git(this.root, ['rev-parse', '--show-object-format']).trim();
+    if (!['sha1', 'sha256'].includes(algorithm)) { throw Error('Unsupported Git object format'); }
+    const tree = git(this.root, ['ls-tree', '-r', '-z', base, '--', projectDirectory]);
+    for (const line of tree.split('\0').filter(Boolean)) {
+      const match = /^(100644) blob ([a-f0-9]+)\t(.+)$/.exec(line);
+      if (!match || !match[3].startsWith(projectDirectory + '/')) { throw Error('Invalid baseline Project Storage tree'); }
+      const key = match[3].slice(projectDirectory.length + 1);
+      const content = contents.get(key);
+      if (content === undefined || createHash(algorithm).update('blob ' + Buffer.byteLength(content) + '\0')
+        .update(content).digest('hex') !== match[2]) { throw Error('Historical project artifact changed or deleted: ' + key); }
+      added.delete(key);
+    }
+    return added;
+  }
+  assertCommitted(contents) {
+    const head = git(this.root, ['rev-parse', 'HEAD']).trim();
+    if (this.compareTree(head, contents).size ||
+        git(this.root, ['status', '--porcelain', '--untracked-files=all', '--', projectDirectory]).trim()) {
+      throw Error('Commit or review Project Storage changes before using shared evidence');
+    }
+  }
+  validate({ base, requireReport = false, committed = false } = {}) {
     const { records, contents } = this.read();
     const counts = Object.fromEntries(Object.keys(kinds).map(kind => [kind, 0]));
     for (const { kind } of records.values()) { counts[kind]++; }
-    const added = new Set(contents.keys());
     if (requireReport && !base) { throw Error('--require-report needs --base=FULL_COMMIT_SHA'); }
-    if (base) {
-      if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(base) ||
-          git(this.root, ['cat-file', '-t', base]).trim() !== 'commit') { throw Error('Invalid base commit'); }
-      const algorithm = git(this.root, ['rev-parse', '--show-object-format']).trim();
-      if (!['sha1', 'sha256'].includes(algorithm)) { throw Error('Unsupported Git object format'); }
-      const tree = git(this.root, ['ls-tree', '-r', '-z', base, '--', projectDirectory]);
-      for (const line of tree.split('\0').filter(Boolean)) {
-        const match = /^(100644) blob ([a-f0-9]+)\t(.+)$/.exec(line);
-        if (!match || !match[3].startsWith(projectDirectory + '/')) { throw Error('Invalid baseline Project Storage tree'); }
-        const key = match[3].slice(projectDirectory.length + 1);
-        const content = contents.get(key);
-        if (content === undefined || createHash(algorithm).update('blob ' + Buffer.byteLength(content) + '\0')
-          .update(content).digest('hex') !== match[2]) { throw Error('Historical project artifact changed or deleted: ' + key); }
-        added.delete(key);
-      }
-    }
+    if (committed) { this.assertCommitted(contents); }
+    const added = base ? this.compareTree(base, contents) : new Set(contents.keys());
     const newReports = [...added].filter(key => records.get(key)?.kind === 'report').length;
     if (requireReport && !newReports) { throw Error('At least one new task report is required for this PR'); }
     return { projectId: this.id, directory: projectDirectory, total: records.size, counts,
@@ -127,7 +137,8 @@ export class ProjectStorage {
     }
     const runs = new Set([...contents].filter(([key]) => key.startsWith('reports/'))
       .map(([key, text]) => { const { record } = parseRecord(this.id, key, text); return JSON.stringify([record.issue, record.runId]); }));
-    for (const { entry } of entries) {
+    for (const { key, content } of entries) {
+      const entry = parseRecord(this.id, key, content);
       if (entry.kind === 'feedback' && !runs.has(JSON.stringify([entry.record.issue, entry.record.runId]))) {
         throw Error('Project feedback has no matching report');
       }
@@ -139,11 +150,9 @@ export class ProjectStorage {
     return entries.map(item => projectDirectory + '/' + item.key);
   }
   evidence() {
-    const { records } = this.read();
-    // Learning snapshots use committed shared evidence only; unreviewed working files are not input.
-    if (git(this.root, ['status', '--porcelain', '--untracked-files=all', '--', projectDirectory]).trim()) {
-      throw Error('Commit or review Project Storage changes before preparing shared learning evidence');
-    }
+    const { records, contents } = this.read();
+    // Check actual bytes against HEAD as well as status (which can omit skip-worktree files).
+    this.assertCommitted(contents);
     const reports = [], feedback = [];
     for (const [key, entry] of records) {
       if (entry.kind === 'report') {
@@ -197,9 +206,10 @@ function parseArgs(args) {
   const options = {};
   const mapping = { issue: 'issue', 'task-id': 'taskId', 'run-id': 'runId', artifact: 'artifact', base: 'base' };
   for (const arg of args) {
-    if (arg === '--require-report') {
-      if (options.requireReport) { throw Error('Duplicate --require-report'); }
-      options.requireReport = true; continue;
+    if (['--require-report', '--committed'].includes(arg)) {
+      const key = arg === '--require-report' ? 'requireReport' : 'committed';
+      if (options[key]) { throw Error('Duplicate storage flag'); }
+      options[key] = true; continue;
     }
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
     if (!match || !Object.hasOwn(mapping, match[1]) || Object.hasOwn(options, mapping[match[1]])) {
@@ -216,12 +226,12 @@ export function runCli(project) {
   let result;
   if (['init', 'status'].includes(action) && !args.length) {
     result = action === 'init' ? storage.init() : storage.validate();
-  } else if (action === 'validate' && Object.keys(options).every(key => ['base', 'requireReport'].includes(key))) {
+  } else if (action === 'validate' && Object.keys(options).every(key => ['base', 'requireReport', 'committed'].includes(key))) {
     result = storage.validate(options);
-  } else if (['preview', 'export'].includes(action) && !options.base && !options.requireReport) {
+  } else if (['preview', 'export'].includes(action) && !options.base && !options.requireReport && !options.committed) {
     const entries = prepareExport(project, options);
     result = action === 'preview' ? { artifacts: entries.map(item => ({ path: projectDirectory + '/' + item.key, ...item.entry })) } :
       { written: storage.write(entries) };
-  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
+  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report --committed] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
   console.log(JSON.stringify(result, null, 2));
 }
