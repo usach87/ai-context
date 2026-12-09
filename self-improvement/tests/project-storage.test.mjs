@@ -202,3 +202,89 @@ test('learning artifact export is explicit and verifies original hash; approval 
   project.store.write(path, json({ ...payload, eventId: 'c'.repeat(64) }));
   assert.throws(() => prepareExport(project, { artifact: path }), /integrity/);
 });
+
+test('two independent PR branches merge unique report files without shared journal conflicts', t => {
+  const { root, storage } = fixture(t);
+  storage.init();
+  const base = commit(root, 'Enable shared storage');
+  git(root, 'checkout', '-qb', 'task-a');
+  storage.write([createRecord('fixture', 'report', report())]);
+  commit(root, 'Task A');
+  git(root, 'checkout', '-qb', 'task-b', base);
+  storage.write([createRecord('fixture', 'report', report(secondId, { issue: 'task-other' }))]);
+  commit(root, 'Task B');
+  git(root, 'checkout', 'main');
+  git(root, 'merge', '--no-edit', 'task-a');
+  const first = git(root, 'rev-parse', 'HEAD');
+  git(root, 'merge', '--no-edit', 'task-b');
+  const result = storage.validate({ base: first, requireReport: true, committed: true });
+  assert.equal(result.newReports, 1);
+  assert.equal(result.total, 2);
+  assert.equal(storage.evidence().reports.length, 2);
+});
+
+test('export all learning stages as sanitized historical records, not gate state', t => {
+  const { project, storage } = fixture(t); storage.init();
+  const a = 'a'.repeat(64), b = 'b'.repeat(64), c = 'c'.repeat(64);
+  const base = '1'.repeat(40), candidate = '2'.repeat(40);
+  const now = '2026-01-02T00:00:00.000Z';
+  const ref = 'run:task-sample:' + runId;
+  function local(dir, filename, key, payload) {
+    const id = digest(JSON.stringify(payload));
+    const path = dir + '/' + (filename ?? id) + '.json';
+    project.store.mkdir(dir);
+    project.store.writeOnce(path, json({ ...payload, [key]: id }));
+    return path;
+  }
+  const proposal = local('learning/proposals', null, 'proposalId', { schemaVersion: 1,
+    status: 'PROPOSED', snapshotId: a, kind: 'test', scope: 'single-incident',
+    evidenceRefs: [ref], distinctIssues: 1, title: 'Prevent duplicated request', observation: 'Repeated call',
+    hypothesis: 'A regression test will catch duplication', uncertainty: 'One observed incident',
+    targetPath: 'tests/cache.test.mjs', proposedChange: 'Add a regression test', expectedEffect: 'Catch regression',
+    risks: 'Test fixture drift', evaluations: [{ task: 'Repeat the call', criterion: 'One request', regression: 'Existing test passes' }] });
+  const pid = JSON.parse(project.store.read(proposal)).proposalId;
+  const review = local('learning/reviews', pid + '-' + base, 'reviewId', { schemaVersion: 1,
+    proposalId: pid, snapshotId: a, baselineCommit: base, independent: true, reviewerRef: 'RAW_REVIEWER_ID',
+    checks: ['evidence','generalization','instructions','scope','security','evaluation'].map(id =>
+      ({ id, status: 'pass', evidenceRefs: [ref], notes: 'Synthetic review' })),
+    conclusion: 'Scoped test', verdict: 'PASS_FOR_EVALUATION' });
+  const reviewId = JSON.parse(project.store.read(review)).reviewId;
+  const plan = local('learning/evaluations/plans', pid + '-' + base, 'planId', { schemaVersion: 1,
+    proposalId: pid, reviewId, snapshotId: a, aiContextVersion: version, baselineCommit: base, candidateCommit: candidate,
+    targetPath: 'tests/cache.test.mjs', model: 'fixture-model', settings: 'RAW_MODEL_SETTINGS', environment: 'RAW_ENVIRONMENT',
+    createdAt: now, tasks: [{ id: 'target-1', kind: 'target', prompt: 'RAW_TRIAL_PROMPT',
+      criteria: [{ id: 'objective', description: 'One request' }], issues: { baseline: 1, candidate: 2 } }] });
+  const planId = JSON.parse(project.store.read(plan)).planId;
+  const trial = { issue: 1, runId, status: 'completed', totalTokens: 10, sessionId: 'RAW_SESSION',
+    criteria: [{ id: 'objective', status: 'passed', source: 'test', evidence: 'Test passed' }] };
+  const evaluation = local('learning/evaluations/results', pid + '-' + base, 'evaluationId', { schemaVersion: 1,
+    proposalId: pid, reviewId, snapshotId: a, planId, aiContextVersion: version,
+    baselineCommit: base, candidateCommit: candidate, independent: true, comparable: true, candidateMatches: true,
+    evaluatorRef: 'RAW_EVALUATOR_REF', rows: [{ taskId: 'target-1', kind: 'target', baseline: trial,
+      candidate: { ...trial, issue: 2, runId: secondId }, notes: 'Independent test observation' }],
+    conclusion: 'Fixture passed', improved: 1, regression: false, incomplete: false, verdict: 'PASS_FOR_APPROVAL' });
+  const activation = local('learning/activation', pid + '-' + base + '-activated', 'eventId', {
+    schemaVersion: 1, identity: { proposalId: pid, baselineCommit: base }, stage: 'activated',
+    data: { prEventId: 'RAW_RECEIPT', mergedAt: now } });
+  const activationId = JSON.parse(project.store.read(activation)).eventId;
+  const monitorPlan = local('learning/monitoring/plans', activationId, 'planId', { schemaVersion: 1,
+    activationId, proposalId: pid, aiContextVersion: version, primaryMetric: 'success', mergeCommit: candidate,
+    preparedAt: now, followupDays: 7, minIssues: 5, windows: { baseline: [now, now], post: [now, now] } });
+  const monitorPlanId = JSON.parse(project.store.read(monitorPlan)).planId;
+  const names = ['success','tokens','revisions','interventions','unresolved','ciFailure'];
+  const cohort = { issues: 0, metrics: Object.fromEntries(names.map(name => [name, { known: 0, unknown: 0, mean: null }])),
+    confirmedRegressionIssues: 0, regressionFeedbackIssues: 0, observedAcceptanceIssues: 0 };
+  const monitor = local('learning/monitoring/results', null, 'resultId', { schemaVersion: 1,
+    activationId, planId: monitorPlanId, asOf: now, rolledBack: false, windowComplete: false,
+    status: 'INSUFFICIENT_DATA', recommendation: 'COLLECT_MORE_COMPARABLE_REPORTS', baseline: cohort, post: cohort,
+    comparisons: Object.fromEntries(names.map(name => [name, { status: 'INSUFFICIENT_DATA', delta: null }])),
+    selected: 'RAW_MONITOR_REPORTS' });
+  for (const path of [proposal, review, plan, evaluation, activation, monitorPlan, monitor]) {
+    const entries = prepareExport(project, { artifact: path });
+    assert.equal(entries.length, 1);
+    assert.doesNotMatch(entries[0].content, /RAW_/);
+    storage.write(entries);
+  }
+  assert.equal(storage.validate().total, 7);
+  assert.equal(storage.validate().counts['monitoring-plan'], 1);
+});

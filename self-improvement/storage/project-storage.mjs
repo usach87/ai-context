@@ -105,7 +105,9 @@ export class ProjectStorage {
     return added;
   }
   assertCommitted(contents) {
-    const head = git(this.root, ['rev-parse', 'HEAD']).trim();
+    let head;
+    try { head = git(this.root, ['rev-parse', '--verify', 'HEAD']).trim(); }
+    catch { throw Error('Commit Project Storage before using shared evidence'); }
     if (this.compareTree(head, contents).size ||
         git(this.root, ['status', '--porcelain', '--untracked-files=all', '--', projectDirectory]).trim()) {
       throw Error('Commit or review Project Storage changes before using shared evidence');

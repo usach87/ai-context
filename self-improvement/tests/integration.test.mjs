@@ -28,6 +28,11 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const tarball = join(dir, packed.filename);
   assert.ok(packed.files.some(file => file.path === 'bin/ai-context.mjs'));
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.md'));
+  for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
+    'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md']) {
+    assert.ok(packed.files.some(file => file.path === path), path);
+  }
+  assert.ok(packed.files.every(file => !/storage\/(?:github|sync|remote-config)\.mjs$/.test(file.path)));
   assert.ok(packed.files.every(file => !/\.test\.mjs$|\/reports\/|\/events\/|\.jsonl$|\.env|\.project\.json/.test(file.path)));
   const projects = ['one', 'two'].map(name => {
     const cwd = join(dir, name);

@@ -6,7 +6,7 @@ description: Record task evidence and export reviewed, sanitized Project Storage
 # Task reporting for every PR
 
 1. At task start, read the applicable project instructions. Use a unique task ID (or explicit Issue).
-   Prepare a small sanitized task JSON outside the repository with category, complexity and measurable acceptance criteria.
+   Prepare a small sanitized task JSON at a unique per-task temporary path outside the repository with category, complexity and measurable acceptance criteria.
    Run `npx --no-install ai-context report start --task-id=ID --task=/tmp/task.json`.
    Use `--mode=manual` on BOTH start and finish if a compatible live Codex trace is unavailable.
    Do not fabricate token usage, reviewer work or QA results.
