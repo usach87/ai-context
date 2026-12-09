@@ -1,4 +1,4 @@
-# Self-Improvement Layer v0.2.0
+# Self-Improvement Layer v0.3.0
 
 A local-first controlled learning toolkit, not an LLM runtime, autonomous trainer or backend.
 Agents perform semantic analysis in separate contexts; the toolkit records evidence, builds bounded
@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.2.0 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.2.0
+# Once the v0.3.0 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.3.0
 npx --no-install ai-context init
 ```
 
@@ -348,3 +348,7 @@ an isolated no-secrets evaluation environment and human-only decisions. Protect 
 catalogs, governance/config, package and CI files from learning-driven modification.
 This pilot does not execute LLMs/trials itself, require GitHub for local learning, enforce host GitHub settings, or guarantee compatibility with future Codex
 trace formats. If evidence, access or independent QA is unavailable, abstain.
+
+## Task Lifecycle Manager (v0.3.0)
+
+For normal tasks use the [Lifecycle Manager](lifecycle/README.md) via the updated task-reporting skill. It wraps the existing reporting and storage operations with per-run state, exact preview confirmation, checkout isolation and explicit recovery. The low-level commands documented above remain available for standalone operations and evaluation trials; do not mix low-level reporting and managed reporting for the same run. No automatic learning or hooks.

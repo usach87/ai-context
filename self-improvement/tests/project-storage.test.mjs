@@ -158,7 +158,7 @@ test('CLI task workflow and a fresh clone can learn without the original local a
   const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
   assert.match(agents, /Existing rules/); assert.match(agents, /task-reporting/);
   exec(root, 'init'); assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8'), agents);
-  assert.match(exec(root, 'skill', 'task-reporting'), /storage export/);
+  assert.match(exec(root, 'skill', 'task-reporting'), /task export/);
   const base = commit(root, 'Enable shared storage');
   git(root, 'checkout', '-qb', 'task-branch');
   exec(root, 'report', 'start', '--mode=manual', '--task-id=sample');

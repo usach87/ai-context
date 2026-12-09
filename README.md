@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.2.0 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.2.0
+# After the v0.3.0 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.3.0
 npx --no-install ai-context init
 ```
 
@@ -137,3 +137,7 @@ Merge and rollback remain manual.
 
 See [Self-Improvement guide](self-improvement/README.md) for configuration, commands,
 architecture, storage, safety gates, upgrade and limits.
+
+## Task Lifecycle Manager
+
+Version 0.3.0 adds a deterministic local task orchestrator. The existing per-PR `task-reporting` skill invokes it through AGENTS.md: `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. No additional model calls, daemon, hooks, remote storage writes, automatic instruction changes or merges. See [Lifecycle Manager](self-improvement/lifecycle/README.md).

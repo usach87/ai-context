@@ -54,7 +54,7 @@ export function validateDetails(details) {
 }
 
 export function finishTask({ state, issue, sessionId, events, allEvents = events,
-  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session' }) {
+  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey }) {
   taskKey(issue);
   const store = asStorage(state);
   const markerPath = `issue-${issue}-active.json`;
@@ -84,8 +84,6 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     checks: details.checks ?? [], decisions: details.decisions ?? [],
     commands: details.commands ?? [], paths: details.paths ?? [], actions,
   };
-  const reportPath =  `issue-${issue}-report.json`;
-  const eventsPath =  `issue-${issue}-events.jsonl`;
   let eventsText = selected.map(event => JSON.stringify(event)).join('\n') +
     (selected.length ? '\n' : '');
   const archived = readArchivedRun(state, issue, runId);
@@ -95,16 +93,48 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     }
     report = archived.report;
     eventsText = archived.eventsText;
-  } else {
-    preserveLatest(state, issue);
-    archiveRun(state, issue, runId, JSON.stringify(report, null, 2) + '\n', eventsText);
   }
+  // Managed tasks freeze the exact report and telemetry before touching the archive.
+  // Recovery can complete these writes without reading a moving Codex trace.
+  const prepared = { report, eventsText };
+  if (pendingKey) {
+    store.writeOnce(pendingKey, JSON.stringify({ ...prepared, checksum: hash(prepared) }) + '\n');
+  }
+  return completePreparedRun(state, issue, runId, prepared);
+}
+
+export function completePreparedRun(state, issue, runId, prepared) {
+  taskKey(issue);
+  const store = asStorage(state);
+  const { report, eventsText } = prepared;
+  if (report?.schemaVersion !== 2 || report.issue !== issue || report.runId !== runId ||
+      typeof eventsText !== 'string') { throw Error('Prepared report identity mismatch'); }
+  const markerPath = 'issue-' + issue + '-active.json';
+  const marker = store.exists(markerPath) ? JSON.parse(store.read(markerPath)) : null;
   const reportText = JSON.stringify(report, null, 2) + '\n';
-  store.write(reportPath, reportText);
-  store.write(eventsPath, eventsText);
+  const archived = readArchivedRun(state, issue, runId);
+  if (archived && (JSON.stringify(archived.report, null, 2) + '\n' !== reportText || archived.eventsText !== eventsText)) {
+    throw Error('Prepared report conflicts with immutable archive');
+  }
+  if (!marker || runIdFor(marker) !== runId) {
+    if (archived) { return archived.report; }
+    throw Error('No matching active marker for prepared report');
+  }
+  if (marker.issue !== issue || marker.sessionId !== report.sessionId ||
+      (marker.source ?? 'interactive-session') !== report.source ||
+      report.startedAt !== marker.startedAt ||
+      (marker.configuration?.aiContextVersion && marker.configuration.aiContextVersion !== version)) {
+    throw Error('Prepared report does not match active marker or package version');
+  }
+  if (!archived) {
+    preserveLatest(state, issue);
+    archiveRun(state, issue, runId, reportText, eventsText);
+  }
+  store.write('issue-' + issue + '-report.json', reportText);
+  store.write('issue-' + issue + '-events.jsonl', eventsText);
   recordUsage(state, { issue, runId, recordedAt: report.recordedAt, status: report.status,
-    totalTokens: report.usage?.total_tokens ?? null,
-    source, sessionId, startedAt: marker.startedAt, usageScope: 'root-and-subagents' });
+    totalTokens: report.usage?.total_tokens ?? null, source: report.source,
+    sessionId: report.sessionId, startedAt: marker.startedAt, usageScope: 'root-and-subagents' });
   store.remove(markerPath);
   return report;
 }
@@ -113,19 +143,29 @@ function value(name) {
   return process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
-export function runCli({ root, config, store: state }) {
-  try {
-    const action = process.argv[2];
-    const issue = cliTaskKey(value('issue'), value('task-id'));
-    const manual = value('mode') === 'manual';
-    if (value('mode') && !manual && value('mode') !== 'codex') { throw Error('Invalid report mode'); }
+// Called under the reporting lock by either CLI or Lifecycle Manager.
+export function executeReport({ root, config, store: state }, options) {
+    const { action, issue, mode, expectedRunId, pendingKey } = options;
+    taskKey(issue);
+    const manual = mode === 'manual';
+    if (mode && !manual && mode !== 'codex') { throw Error('Invalid report mode'); }
     const source = manual ? 'manual' : 'interactive-session';
     const sessionId = manual ? null : process.env.CODEX_SESSION_ID ?? process.env.CODEX_THREAD_ID;
     if (!['start', 'finish'].includes(action) ||
       (!manual && !/^[\da-f-]{36}$/.test(sessionId ?? ''))) {
       throw Error('Use start|finish --issue=N or --task-id=ID inside the active Codex session');
     }
-    const plan = value('evaluation-plan');
+    const plan = options.plan;
+    if (expectedRunId !== undefined && (!/^[a-f0-9-]{36}$/.test(expectedRunId) || plan)) { throw Error('Invalid managed run ID or evaluation plan'); }
+    if (expectedRunId === undefined && !plan && action === 'start' && state.exists('lifecycle/runs')) {
+      for (const name of state.list('lifecycle/runs').filter(name => /^[a-f0-9-]{36}\.json$/.test(name))) {
+        const run = JSON.parse(state.read('lifecycle/runs/' + name));
+        if (['STARTING', 'RUNNING', 'ABANDONING'].includes(run.state) &&
+            (run.issue === issue || (!manual && run.sessionId === sessionId))) {
+          throw Error('An unfinished Lifecycle Manager run owns this task or session');
+        }
+      }
+    }
     const projectStore = state;
     if (plan) {
       if (manual) { throw Error('Evaluation trials require real Codex telemetry'); }
@@ -136,10 +176,10 @@ export function runCli({ root, config, store: state }) {
     let records = [];
     let events = [];
     if (!manual) {
-      const match = readdirSync(sessions, { recursive: true }).find(name =>
+      const matches = readdirSync(sessions, { recursive: true }).filter(name =>
         name.endsWith(`${sessionId}.jsonl`));
-      if (!match) { throw Error('Current Codex session trace was not found; usage unavailable'); }
-      records = readSessionRecords(join(sessions, match));
+      if (matches.length !== 1) { throw Error('Current Codex session trace missing or ambiguous; usage unavailable'); }
+      records = readSessionRecords(join(sessions, matches[0]));
       events = sessionEvents(records, sessionId).filter(event => event.payload?.thread_id === sessionId);
     }
     state.mkdir();
@@ -154,7 +194,7 @@ export function runCli({ root, config, store: state }) {
           throw Error('Another Issue is already active in this session');
         }
       }
-      const task = normalizeTask(value('task') ? JSON.parse(readFileSync(value('task'), 'utf8')) : {});
+      const task = normalizeTask(options.task ?? {});
       const configuration = captureConfiguration(root);
       if (plan) {
         const plans = 'learning/evaluations/plans';
@@ -173,10 +213,11 @@ export function runCli({ root, config, store: state }) {
       } else if (task.category?.startsWith('evaluation:')) {
         throw Error('Evaluation tasks require --evaluation-plan');
       }
-      state.create(markerPath, JSON.stringify({ issue, sessionId, source, runId: newRunId(), task, configuration, evaluationPlan: plan ?? null,
-        startedAt: new Date().toISOString(),
-        eventCount: events.length, recordCount: records.length }) + '\n');
-      process.stdout.write(`Started task ${issue} (${manual ? 'manual; usage unavailable' : 'Codex capture'})\n`);
+      const marker = { issue, sessionId, source, runId: expectedRunId ?? newRunId(), task, configuration, evaluationPlan: plan ?? null,
+        ...(expectedRunId ? { managed: true } : {}),
+        startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length };
+      state.create(markerPath, JSON.stringify(marker) + '\n');
+      return marker;
     } else {
       const turnIds = new Set(events.map(event => event.payload?.root_turn_id));
       const allEvents = [];
@@ -193,14 +234,32 @@ export function runCli({ root, config, store: state }) {
         }
       }
       const marker = JSON.parse(state.read(markerPath));
-      const report = finishTask({ state, issue, sessionId, events, allEvents,
-        summary: value('summary') || '',
-        details: value('details') ? JSON.parse(readFileSync(value('details'), 'utf8')) : {},
+      if (marker.managed ? marker.runId !== expectedRunId : expectedRunId !== undefined) {
+        throw Error('Managed task must be finished through its Lifecycle Manager run ID');
+      }
+      return finishTask({ state, issue, sessionId, events, allEvents,
+        summary: options.summary ?? '', details: options.details ?? {},
         actions: toolActions(records, marker.recordCount),
         model: modelFromRecords(records.slice(marker.recordCount)),
-        status: value('status') || 'completed', source });
-      process.stdout.write(`Task ${issue}: ${report.usage?.total_tokens ?? 'unavailable'} tokens; ` +
-        `runId: ${report.runId}; report: ${state.path(`issue-${issue}-report.json`)}\n`);
+        status: options.status ?? 'completed', source, pendingKey });
+    }
+}
+export function runCli(project) {
+  try {
+    const action = process.argv[2];
+    const issue = cliTaskKey(value('issue'), value('task-id'));
+    const result = project.store.withLock('reporting.lock', () => executeReport(project, {
+      action, issue, mode: value('mode'), plan: value('evaluation-plan'),
+      task: value('task') ? JSON.parse(readFileSync(value('task'), 'utf8')) : undefined,
+      summary: value('summary'), details: value('details') ? JSON.parse(readFileSync(value('details'), 'utf8')) : undefined,
+      status: value('status'),
+    }));
+    if (action === 'start') {
+      process.stdout.write('Started task ' + issue + ' (' + (result.source === 'manual' ? 'manual; usage unavailable' : 'Codex capture') + ')\n');
+    } else {
+      const state = value('evaluation-plan') ? project.store.scope('learning/evaluations/runs/' + value('evaluation-plan')) : project.store;
+      process.stdout.write('Task ' + issue + ': ' + (result.usage?.total_tokens ?? 'unavailable') + ' tokens; runId: ' +
+        result.runId + '; report: ' + state.path('issue-' + issue + '-report.json') + '\n');
     }
   } catch (error) {
     process.stderr.write(`ai-context:report: ${error.message}\n`);

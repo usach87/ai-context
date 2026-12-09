@@ -29,7 +29,8 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   assert.ok(packed.files.some(file => file.path === 'bin/ai-context.mjs'));
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.md'));
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
-    'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md']) {
+    'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md',
+    'self-improvement/lifecycle/manager.mjs', 'self-improvement/lifecycle/index.mjs', 'self-improvement/lifecycle/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   assert.ok(packed.files.every(file => !/storage\/(?:github|sync|remote-config)\.mjs$/.test(file.path)));
@@ -88,6 +89,11 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const colliding = json(join(a.cwd, 'ai-context.config.json'));
   writeFileSync(join(b.cwd, 'ai-context.config.json'), JSON.stringify(colliding));
   assert.throws(() => b.cli('learning', 'prepare'), /Immutable artifact conflict/);
+  const managed = JSON.parse(a.cli('task', 'start', '--task-id=managed', '--mode=manual'));
+  const id = '--run-id=' + managed.runId;
+  assert.equal(JSON.parse(a.cli('task', 'context', id)).mode, 'manual');
+  assert.equal(JSON.parse(a.cli('task', 'finish', id, '--summary=Managed fixture')).state, 'FINALIZED');
+  assert.equal(JSON.parse(a.cli('task', 'resume', id)).next, 'done');
 });
 
 test('rejects project-contained storage, same projectId across roots, unsafe keys and symlink traversal', t => {
