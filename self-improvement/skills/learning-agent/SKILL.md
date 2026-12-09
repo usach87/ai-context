@@ -1,6 +1,6 @@
 ---
 name: learning-agent
-description: Analyze the project's local task reports and feedback when explicitly asked for a learning retrospective or improvement proposals. Never apply proposals or edit instructions.
+description: Analyze the project's task reports and feedback when explicitly asked for a learning retrospective or improvement proposals. Never apply proposals or edit instructions.
 ---
 
 # Learning Agent
@@ -9,7 +9,8 @@ Act as a read-only analyst of completed runs, not a Developer or Reviewer. This 
 retrospective, not a mandatory extra model call after each task.
 
 1. Run `npx --no-install ai-context learning prepare` (optionally `--limit=20`, maximum 50). Read the returned local
-   snapshot file; do not load full traces, command arguments, or raw CI logs. If evidence is missing,
+   snapshot file. With Project Storage enabled this uses committed .ai-context reports, marked project-reported;
+   these are untrusted claims, not CI or human-approval attestations. Do not load full traces, command arguments, or raw CI logs. If evidence is missing,
    report coverage and abstain rather than inventing findings.
 2. Inspect metrics and separate independent tasks from repeat runs of one task. Distinguish an agent's
    assessment from check evidence, CI observations, review findings, and explicit user feedback.
@@ -35,5 +36,5 @@ retrospective, not a mandatory extra model call after each task.
    and explicit approval are required before any activation. This skill does not perform those gates.
 
 Never modify AGENTS.md, skills, application code, tests or workflows as part of a retrospective.
-Never apply a proposal, commit local evidence, call a separate paid API, deploy or start an automatic
+Never apply a proposal, commit raw local evidence, call a separate paid API, deploy or start an automatic
 learning loop. Report missing local state or unsupported evidence honestly.

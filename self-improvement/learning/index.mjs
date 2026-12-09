@@ -101,10 +101,12 @@ function numericStats(runs, field) {
     sum: known.length ? known.reduce((sum, n) => sum + n, 0) : null };
 }
 
-export function buildSnapshot(state, limit = 20) {
+export function buildSnapshot(state, limit = 20, shared = null) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) { throw Error('Limit must be between 1 and 50'); }
-  const { reports, legacy } = readReports(state);
-  const feedback = readFeedback(state);
+  const { reports, legacy } = shared ?? readReports(state);
+  const feedback = shared?.feedback ?? readFeedback(state);
+  reports.sort((a, b) => Date.parse(b.report.recordedAt) - Date.parse(a.report.recordedAt) ||
+    runRef(a.report).localeCompare(runRef(b.report)));
   const allRefs = new Set(reports.map(({ report }) => runRef(report)));
   const runEvents = new Map();
   for (const event of feedback) {
@@ -116,9 +118,9 @@ export function buildSnapshot(state, limit = 20) {
   }
   const runs = [];
   let runBytes = 0;
-  for (const { report, digest } of reports.slice(0, limit)) {
+  for (const { report, digest, provenance } of reports.slice(0, limit)) {
     const events = (runEvents.get(runRef(report)) ?? []).slice().reverse();
-    const run = compactReport(report, digest, events);
+    const run = { ...compactReport(report, digest, events), ...(provenance ? { provenance } : {}) };
     const bytes = Buffer.byteLength(JSON.stringify(run));
     if (runBytes + bytes > maxRunBytes) { break; }
     runs.push(run);
@@ -128,7 +130,7 @@ export function buildSnapshot(state, limit = 20) {
   const payload = {
     schemaVersion: 1,
     coverage: {
-      archivedV2: reports.length, ignoredLegacyV1: legacy, selectedRuns: runs.length,
+      ...(shared ? { source: 'project-git-reported' } : {}), archivedV2: reports.length, ignoredLegacyV1: legacy, selectedRuns: runs.length,
       excludedRuns: reports.length - runs.length, distinctIssues: new Set(runs.map(run => run.issue)).size,
       orphanFeedback: feedback.filter(event => !allRefs.has(runRef(event))).length,
       outOfWindowFeedback: feedback.filter(event => allRefs.has(runRef(event)) && !selected.has(runRef(event))).length,
@@ -162,8 +164,8 @@ export function writeImmutable(state, dir, name, value) {
   return store.path(key);
 }
 
-export function prepare(state, limit) {
-  const snapshot = buildSnapshot(state, limit);
+export function prepare(state, limit, shared = null) {
+  const snapshot = buildSnapshot(state, limit, shared);
   const path = writeImmutable(state, 'learning/snapshots', snapshot.snapshotId + '.json', snapshot);
   return { snapshot, path };
 }
@@ -186,8 +188,8 @@ function validateTarget(path, kind) {
   requiredText(path, 'targetPath', 250);
   if (!/^[a-zA-Z0-9._/-]+$/.test(path) || path.startsWith('/') ||
       path.split('/').some(part => !part || part === '.' || part === '..')) { throw Error('Unsafe targetPath'); }
-  if (/(^|\/)(?:node_modules|\.git|self-improvement)(?:\/|$)/.test(path) ||
-      /^\.agents\/skills\/learning-(?:agent|reviewer|evaluator|activator|monitor)\//.test(path) ||
+  if (/(^|\/)(?:node_modules|\.git|\.ai-context|self-improvement)(?:\/|$)/.test(path) ||
+      /^\.agents\/skills\/(?:learning-(?:agent|reviewer|evaluator|activator|monitor)|task-reporting)\//.test(path) ||
       /^ai-context(?:\.|-)/.test(path) || /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(path) ||
       /(^|\/)bin\/ai-context\.mjs$/.test(path) || /^\.codex\/(?:config|agents)/.test(path) ||
       (/^\.github\//.test(path) && !/^\.github\/workflows\//.test(path))) { throw Error('Protected learning infrastructure target'); }
@@ -277,11 +279,12 @@ function option(name) {
   return process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
-export function runCli({ root, config, store: state }) {
+export async function runCli({ root, config, store: state }) {
   try {
     const action = process.argv[2];
     if (action === 'prepare') {
-      const { snapshot, path } = prepare(state, option('limit') ? Number(option('limit')) : 20);
+      const shared = config.storage.project?.enabled ? new (await import('../storage/project-storage.mjs')).ProjectStorage({ root, config }).evidence() : null;
+      const { snapshot, path } = prepare(state, option('limit') ? Number(option('limit')) : 20, shared);
       const result = { snapshotId: snapshot.snapshotId, path, coverage: snapshot.coverage };
       process.stdout.write(JSON.stringify(result) + '\n');
     } else if (action === 'propose') {
