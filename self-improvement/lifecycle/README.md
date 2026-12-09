@@ -25,7 +25,8 @@ npx --no-install ai-context task export --run-id=RUN_ID --preview=PREVIEW_ID
 npx --no-install ai-context task validate --run-id=RUN_ID --base=FULL_BASE_SHA
 ```
 
-All commands after start require the explicit UUID, except status which can list
+Use `task context --run-id=RUN_ID` to inspect the frozen task definition and configuration
+fingerprint; it does not fetch history or generate context. All commands after start require the explicit UUID, except status which can list
 runs for the current checkout. No implicit latest-run selection. The mode is frozen
 at start; do not pass it at finish. Task definitions and details follow the reporting
 guide. Use --status=failed or --status=cancelled when appropriate. Null usage is unknown,
@@ -40,7 +41,7 @@ finished evidence exists. Failure of an operation preserves its last durable sta
 failed/cancelled execution is a report outcome, not a lifecycle state.
 State files live outside Git under lifecycle/runs/ in existing Local Storage.
 The exact prepared final report and sanitized events are frozen under lifecycle/finish/
-before archive writes. These files are local only and can duplicate evidence.
+before archive writes, with a SHA-256 integrity check for recovery. These files are local only and can duplicate evidence.
 Historical reports and usage are immutable/deduplicated by runId.
 
 ```sh

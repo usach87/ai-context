@@ -140,4 +140,4 @@ architecture, storage, safety gates, upgrade and limits.
 
 ## Task Lifecycle Manager
 
-Version 0.3.0 adds a deterministic local task orchestrator. The existing per-PR `task-reporting` skill invokes it through AGENTS.md: `task start`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. No additional model calls, daemon, hooks, remote storage writes, automatic instruction changes or merges. See [Lifecycle Manager](self-improvement/lifecycle/README.md).
+Version 0.3.0 adds a deterministic local task orchestrator. The existing per-PR `task-reporting` skill invokes it through AGENTS.md: `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. No additional model calls, daemon, hooks, remote storage writes, automatic instruction changes or merges. See [Lifecycle Manager](self-improvement/lifecycle/README.md).

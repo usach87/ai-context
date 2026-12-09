@@ -55,6 +55,10 @@ test('managed task CLI runs the per-PR lifecycle with exact run/preview identity
   const id = '--run-id=' + start.runId;
   assert.equal(start.state, 'RUNNING');
   assert.equal(JSON.parse(cmd(root, 'task', 'status')).runs.length, 1);
+  const context = JSON.parse(cmd(root, 'task', 'context', id));
+  assert.equal(context.configuration.baseCommit, base);
+  assert.equal(context.configuration.aiContextVersion, version);
+  assert.deepEqual(context.task.acceptanceCriteria, []);
   assert.throws(() => cmd(root, 'task', 'finish', '--summary=Missing run'), /run-id/);
   assert.throws(() => cmd(root, 'task', 'export', id, '--preview=' + 'a'.repeat(64)), /preview/);
   assert.throws(() => cmd(root, 'report', 'finish', '--task-id=example', '--mode=manual', '--summary=Bypass'), /Lifecycle Manager/);
@@ -163,6 +167,7 @@ test('parallel runs are explicit; same task/session, branch and worktree conflic
   const c = otherManager.start({ ...startInput, issue: 'task-third' });
   assert.equal(otherManager.finish(c.runId, finishInput).state, 'FINALIZED');
   git(root, 'checkout', '-qb', 'switched');
+  assert.throws(() => manager.finish(a.runId, finishInput), /another worktree or branch/);
   assert.throws(() => new LifecycleManager(openProject(root)).finish(a.runId, finishInput), /another worktree or branch/);
   git(root, 'checkout', 'task-branch');
   const back = new LifecycleManager(openProject(root));
@@ -198,8 +203,12 @@ test('finish intent survives partial archive writes, usage and lifecycle state f
     original(key, content);
   };
   assert.throws(() => manager.finish(runId, finishInput), /simulated archive interruption/);
-  const pending = read(project, 'lifecycle/finish/' + runId + '.json');
+  const pendingKey = 'lifecycle/finish/' + runId + '.json';
+  const pending = read(project, pendingKey);
   assert.equal(pending.report.summary, finishInput.summary);
+  project.store.write(pendingKey, json({ ...pending, report: { ...pending.report, summary: 'Modified intent' } }));
+  assert.throws(() => manager.resume(runId), /integrity mismatch/);
+  project.store.write(pendingKey, json(pending));
   assert.equal(manager.status(runId).state, 'RUNNING');
   assert.throws(() => manager.abandon(runId, 'Do not discard'), /finished evidence/);
   project.store.writeOnce = original;
@@ -282,4 +291,46 @@ test('version/config mismatch and stale lock do not mutate a run', t => {
   assert.equal(manager.status(runId).state, 'RUNNING');
   project.store.remove('reporting.lock');
   assert.equal(manager.finish(runId, finishInput).state, 'FINALIZED');
+});
+
+test('a failed start before a marker is recoverable only at the actual start boundary', t => {
+  const { manager, project, config } = fixture(t);
+  const old = process.env.CODEX_SESSION_ID;
+  t.after(() => { if (old === undefined) delete process.env.CODEX_SESSION_ID; else process.env.CODEX_SESSION_ID = old; });
+  const sessionId = '44444444-4444-4444-8444-444444444444';
+  process.env.CODEX_SESSION_ID = sessionId;
+  assert.throws(() => manager.start({ ...startInput, mode: 'codex' }), /start not established/);
+  const [run] = manager.status().runs;
+  assert.equal(run.state, 'STARTING');
+  assert.equal(project.store.exists('issue-task-example-active.json'), false);
+  mkdirSync(config.telemetry.codex.sessionsPath);
+  const trace = join(config.telemetry.codex.sessionsPath, 'rollout-' + sessionId + '.jsonl');
+  const event = (turn, tokens) => ({ type: 'token_usage_record', payload: {
+    session_id: sessionId, thread_id: sessionId, root_turn_id: turn, response_id: turn,
+    usage: { input_tokens: tokens - 2, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, total_tokens: tokens },
+  } });
+  writeFileSync(trace, json(event('before-actual-start', 100)));
+  assert.equal(manager.resume(run.runId).state, 'RUNNING');
+  appendFileSync(trace, json(event('after-actual-start', 20)));
+  manager.finish(run.runId, finishInput);
+  assert.equal(read(project, archive('task-example', run.runId)).usage.total_tokens, 20);
+});
+
+test('retry export accepts identical partially written artifacts without duplicating them', t => {
+  const { manager, project, base } = fixture(t);
+  const { runId } = manager.start(startInput);
+  manager.finish(runId, finishInput);
+  appendFeedback(project.store, 'task-example', runId, [manualEvent('task-example', runId, {
+    type: 'review-finding', source: 'agent', status: 'reported', note: 'Check the duplicate call', reference: 'review',
+  })]);
+  const preview = manager.preview(runId);
+  const storage = new ProjectStorage(project);
+  const report = preview.artifacts.find(item => item.kind === 'report');
+  const { path, ...entry } = report;
+  const key = path.slice('.ai-context/'.length);
+  storage.write([{ key, content: JSON.stringify(entry, null, 2) + '\n' }]);
+  assert.equal(storage.validate().total, 1);
+  assert.equal(manager.export(runId, preview.previewId).state, 'EXPORTED');
+  assert.equal(storage.validate().total, 2);
+  assert.equal(manager.validate(runId, base).state, 'VALIDATED');
 });

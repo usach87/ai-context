@@ -5,6 +5,7 @@ import { LifecycleManager } from './manager.mjs';
 const optionsFor = {
   start: ['issue', 'task-id', 'mode', 'task'],
   finish: ['run-id', 'summary', 'details', 'status'],
+  context: ['run-id'],
   preview: ['run-id'],
   export: ['run-id', 'preview'],
   validate: ['run-id', 'base'],
@@ -13,7 +14,7 @@ const optionsFor = {
   abandon: ['run-id', 'reason'],
 };
 function parse(action, args) {
-  if (!Object.hasOwn(optionsFor, action)) { throw Error('Use task start|finish|preview|export|validate|status|resume|abandon'); }
+  if (!Object.hasOwn(optionsFor, action)) { throw Error('Use task start|context|finish|preview|export|validate|status|resume|abandon'); }
   const options = Object.create(null);
   for (const arg of args) {
     const match = /^--([a-z-]+)=(.+)$/s.exec(arg);

@@ -195,4 +195,4 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 
 ## Lifecycle Manager
 
-В v0.3.0 добавлен детерминированный локальный оркестратор задач. Существующий skill `task-reporting` вызывается через AGENTS.md и использует `task start`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. Без дополнительных LLM-запросов, hooks, фоновых процессов, удалённой записи, автоматического изменения инструкций или merge. [Руководство](self-improvement/lifecycle/README.ru.md).
+В v0.3.0 добавлен детерминированный локальный оркестратор задач. Существующий skill `task-reporting` вызывается через AGENTS.md и использует `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. Без дополнительных LLM-запросов, hooks, фоновых процессов, удалённой записи, автоматического изменения инструкций или merge. [Руководство](self-improvement/lifecycle/README.ru.md).

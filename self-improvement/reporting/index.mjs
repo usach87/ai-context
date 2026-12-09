@@ -96,10 +96,11 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
   }
   // Managed tasks freeze the exact report and telemetry before touching the archive.
   // Recovery can complete these writes without reading a moving Codex trace.
+  const prepared = { report, eventsText };
   if (pendingKey) {
-    store.writeOnce(pendingKey, JSON.stringify({ report, eventsText }) + '\n');
+    store.writeOnce(pendingKey, JSON.stringify({ ...prepared, checksum: hash(prepared) }) + '\n');
   }
-  return completePreparedRun(state, issue, runId, { report, eventsText });
+  return completePreparedRun(state, issue, runId, prepared);
 }
 
 export function completePreparedRun(state, issue, runId, prepared) {

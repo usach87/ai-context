@@ -52,8 +52,8 @@ export class LifecycleManager {
     this.root = project.root;
     this.config = project.config;
     if (!this.config.modules.selfImprovement) { throw Error('Self-improvement is disabled'); }
-    this.identity = checkout(this.root);
   }
+  get identity() { return checkout(this.root); }
   key(id) {
     if (!uuid.test(id ?? '')) { throw Error('Expected explicit lifecycle --run-id=UUID'); }
     return 'lifecycle/runs/' + id + '.json';
@@ -66,9 +66,15 @@ export class LifecycleManager {
   }
   read(id) {
     const run = JSON.parse(this.store.read(this.key(id)));
-    if (run.schemaVersion !== 1 || run.runId !== id || run.projectId !== this.config.projectId ||
+    if (!run || run.schemaVersion !== 1 || run.runId !== id || run.projectId !== this.config.projectId ||
         !states.includes(run.state) || !['manual', 'codex'].includes(run.mode) ||
-        typeof run.shared !== 'boolean') { throw Error('Invalid lifecycle state'); }
+        typeof run.shared !== 'boolean' || typeof run.aiContextVersion !== 'string' ||
+        typeof run.checkout?.worktree !== 'string' ||
+        (run.mode === 'manual' ? run.sessionId !== null : !uuid.test(run.sessionId ?? '')) ||
+        !Number.isFinite(Date.parse(run.updatedAt)) || !Number.isFinite(Date.parse(run.createdAt))) {
+      throw Error('Invalid lifecycle state');
+    }
+    if (JSON.stringify(normalizeTask(run.task)) !== JSON.stringify(run.task)) { throw Error('Invalid frozen task definition'); }
     taskKey(run.issue);
     return run;
   }
@@ -137,9 +143,9 @@ export class LifecycleManager {
     });
   }
   startPrepared(run) {
+    this.assertSession(run);
     let marker = this.marker(run.issue);
     if (!marker) {
-      this.assertSession(run);
       marker = executeReport(this.project, { action: 'start', issue: run.issue,
         mode: run.mode, task: run.task, expectedRunId: run.runId });
     }
@@ -149,19 +155,21 @@ export class LifecycleManager {
         JSON.stringify(marker.task) !== JSON.stringify(run.task)) {
       throw Error('Active report marker belongs to a different run');
     }
-    return this.transition(run, 'RUNNING', { startedAt: marker.startedAt });
+    return this.transition(run, 'RUNNING', { startedAt: marker.startedAt, configuration: marker.configuration });
   }
   finalized(run, report) {
     if (report.issue !== run.issue || report.runId !== run.runId || report.sessionId !== run.sessionId ||
         report.configuration?.aiContextVersion !== version) { throw Error('Archived report identity mismatch'); }
     return this.transition(run, 'FINALIZED', {
-      executionStatus: report.status, verificationStatus: report.outcome.verificationStatus,
+      configuration: report.configuration, executionStatus: report.status, verificationStatus: report.outcome.verificationStatus,
     });
   }
   recoverFinish(run) {
     const key = this.pendingKey(run.runId);
     if (this.store.exists(key)) {
-      const prepared = JSON.parse(this.store.read(key));
+      const { report: frozenReport, eventsText, checksum } = JSON.parse(this.store.read(key));
+      const prepared = { report: frozenReport, eventsText };
+      if (checksum !== digest(prepared)) { throw Error('Prepared finish integrity mismatch; inspect local evidence'); }
       const report = completePreparedRun(this.store, run.issue, run.runId, prepared);
       return this.finalized(run, report);
     }
@@ -255,9 +263,16 @@ export class LifecycleManager {
       return { ...this.summary(run), validation: result };
     });
   }
+  context(id) {
+    const run = this.read(id);
+    this.assertCheckout(run);
+    return { ...this.summary(run), task: run.task, configuration: run.configuration ?? null,
+      note: 'Read applicable project instructions; this is frozen task metadata, not loaded history or an LLM-generated context.' };
+  }
   status(id) {
     if (id) { return this.summary(this.read(id)); }
-    return { runs: this.all().filter(run => JSON.stringify(run.checkout) === JSON.stringify(this.identity))
+    const identity = this.identity;
+    return { runs: this.all().filter(run => JSON.stringify(run.checkout) === JSON.stringify(identity))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(run => this.summary(run)) };
   }
   resume(id) {
