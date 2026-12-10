@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.5 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.5
+# Once the v0.4.6 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.6
 npx --no-install ai-context init
 ```
 
@@ -390,8 +390,12 @@ only. Existing token-primary plans are interpreted using success for the overall
 
 ## Feedback Lifecycle (v0.4.2)
 
-See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback supports shared reports since v0.4.3; shared monitoring integration remains separate.
+See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback supports shared reports since v0.4.3; shared monitoring reads committed evidence since v0.4.6.
 
 ## Portable Learning State (v0.4.5)
 
 Shared prepare returns an immutable snapshot recipe artifact. Preview/export the recipe before proposals, then publish through the ordinary reviewed PR. In another clone use learning status/restore --proposal=ID, then fresh review on current baseline. No import of private gates. [Guide](learning/README.md) · [RU](learning/README.ru.md).
+
+## Monitoring Integration (v0.4.6)
+
+Shared projects measure committed reports/feedback on the configured merged base, not the local archive. Preserve trusted local activation receipts. Export activation observation, monitoring plan, then result in ordinary PRs. `monitoring history` reads sanitized shared observations from any clone. [Guide](monitoring/README.md) · [RU](monitoring/README.ru.md).

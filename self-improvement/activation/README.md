@@ -78,4 +78,4 @@ include service accounts; the local TTY is not identity authentication. CLI does
 GitHub merges, verify real human identity, or transfer private approval receipts across devices.
 Legacy receipts remain readable; use the original package for historical experiments if contracts
 differ. Tests exercise real local Git and mocked read-only GitHub; live project integration and
-independent trials are separate. Monitoring consumes local verified receipts.
+independent trials are separate. Monitoring consumes local verified receipts and committed shared evidence; see [guide](../monitoring/README.md).
