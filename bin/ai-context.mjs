@@ -112,7 +112,8 @@ async function main() {
   }
   if (!Object.hasOwn(commands, command)) { throw Error('Unknown command: ' + command); }
   const readOnly = (command === 'storage' && ['init', 'status', 'validate'].includes(args[0])) ||
-    (command === 'trigger' && ['check', 'status', 'explain', 'history'].includes(args[0]));
+    (command === 'trigger' && ['check', 'status', 'explain', 'history'].includes(args[0])) ||
+    (command === 'monitoring' && args[0] === 'history');
   const project = readOnly ?
     { root: projectRoot(), config: readConfig(projectRoot()) } : openProject();
   process.chdir(project.root);

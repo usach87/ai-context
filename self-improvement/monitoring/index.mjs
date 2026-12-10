@@ -10,6 +10,8 @@ import { hash, writeImmutable } from '../learning/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { sumUsage } from '../reporting/index.mjs';
+import { readBaselineConfig } from '../config.mjs';
+import { sourcePolicy, readSource, sharedEvidence, reportedTokens, selectionEvidence, monitoringHistory } from './shared.mjs';
 
 const day = 86400000;
 const windowDays = 30;
@@ -34,7 +36,8 @@ function label(value) {
 }
 
 function git(cwd, ...args) {
-  return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 });
+  return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' } });
 }
 
 function gitText(cwd, ...args) {
@@ -129,6 +132,8 @@ function readPlan(state, activationId) {
 export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(), now = new Date().toISOString()) {
   const { identity, event, rollback } = activationContext(state, proposalId, cwd);
   const activationId = event.eventId;
+  const config = readBaselineConfig(cwd, identity.baselineCommit);
+  const source = sourcePolicy(config);
   const cohort = { category: label(input.category), complexity: label(input.complexity), model: label(input.model) };
   const primaryMetric = input.primaryMetric ?? 'success';
   if (cohort.category.startsWith('evaluation:') || !primaryMetrics.includes(primaryMetric)) {
@@ -137,7 +142,8 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
   const file = join(dir(state, 'plans'), activationId + '.json');
   if (asStorage(state).exists(file)) {
     const plan = readPlan(state, activationId);
-    if (JSON.stringify(plan.cohort) !== JSON.stringify(cohort) || plan.primaryMetric !== primaryMetric) {
+    if (JSON.stringify(plan.cohort) !== JSON.stringify(cohort) || plan.primaryMetric !== primaryMetric ||
+        JSON.stringify(plan.source ?? null) !== JSON.stringify(source)) {
       throw Error('Immutable monitoring plan conflict');
     }
     return plan;
@@ -147,6 +153,7 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
   if (rollback || start < merged) { throw Error('Activation is rolled back or not yet effective'); }
   const baseline = identity.baselineCommit;
   const activated = event.data.mergeCommit;
+  if (source) { readSource(cwd, config, source, { activation: activated }); }
   const instructionHashes = { baseline: instructionHash(cwd, baseline), post: instructionHash(cwd, activated) };
   if (!instructionHashes.baseline || !instructionHashes.post) {
     throw Error('Missing tracked instruction fingerprint');
@@ -157,6 +164,7 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
     windows: { baseline: [new Date(merged - windowDays * day).toISOString(), event.data.mergedAt],
       post: [now, new Date(start + windowDays * day).toISOString()] },
     followupDays, minIssues, minCoverage, rateThreshold: 0.1, relativeThreshold: 0.1,
+    ...(source ? { source } : {}),
   };
   const plan = { ...payload, planId: hash(payload) };
   writeImmutable(state, dir(state, 'plans'), activationId + '.json', plan);
@@ -262,16 +270,18 @@ function comparison(plan, baseline, post, name) {
 }
 
 export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = new Date().toISOString()) {
-  const { event, rollback } = activationContext(state, proposalId, cwd);
+  const { identity, event, rollback } = activationContext(state, proposalId, cwd);
   const plan = readPlan(state, event.eventId);
   const asOf = time(now);
   if (asOf < time(plan.preparedAt)) { throw Error('Analysis precedes plan'); }
   const endPost = Math.min(time(plan.windows.post[1]), rollback ? time(rollback.data.mergedAt) : Infinity);
-  const { results, legacy } = readReports(state);
-  const feedback = readFeedback(state);
+  const shared = plan.source ? sharedEvidence(cwd, readBaselineConfig(cwd, identity.baselineCommit),
+    plan.source, { activation: event.data.mergeCommit, rollback: rollback?.data.mergeCommit }) : null;
+  const { results, legacy } = shared ?? readReports(state);
+  const feedback = shared?.feedback ?? readFeedback(state);
   const groups = { baseline: [], post: [] };
   const excluded = { legacy, category: 0, configuration: 0, window: 0, immature: 0,
-    exposure: 0, duplicateIssue: 0, overlappingIssue: 0 };
+    exposure: 0, duplicateIssue: 0, overlappingIssue: 0, ...(shared?.excluded ?? {}) };
   for (const { report, reportSha256 } of results) {
     if (report.source !== 'interactive-session' || report.task?.category !== plan.cohort.category ||
         report.task?.complexity !== plan.cohort.complexity) { excluded.category++; continue; }
@@ -309,10 +319,12 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
       if (!row.matches) { continue; }
       if (cutoff > asOf) { excluded.immature++; continue; }
       const events = feedback.filter(item => item.issue === report.issue && item.runId === report.runId &&
-        time(item.recordedAt) >= time(report.recordedAt) && time(item.recordedAt) <= cutoff &&
-        (!item.observedAt || (time(item.observedAt) >= row.start && time(item.observedAt) <= cutoff)));
+        time(item.recordedAt) >= time(report.recordedAt) && time(item.recordedAt) <= asOf &&
+        (shared ? time(item.observedAt ?? item.recordedAt) >= row.start &&
+          time(item.observedAt ?? item.recordedAt) <= cutoff :
+          time(item.recordedAt) <= cutoff && (!item.observedAt || (time(item.observedAt) >= row.start && time(item.observedAt) <= cutoff))));
       let tokenObservation;
-      try { tokenObservation = tokenEvidence(state, report); }
+      try { tokenObservation = shared ? reportedTokens(report) : tokenEvidence(state, report); }
       catch { tokenObservation = { tokens: null, eventsHash: null }; }
       const { tokens, eventsHash } = tokenObservation;
       selected[arm].push({ issue: report.issue, runId: report.runId, reportSha256, eventsHash,
@@ -322,7 +334,7 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
   const baseline = summarize(selected.baseline);
   const post = summarize(selected.post);
   const comparisons = Object.fromEntries(metricNames.map(name => [name, comparison(plan, baseline, post, name)]));
-  const guarded = ['success', 'ciFailure', 'unresolved'].some(name => comparisons[name].status === 'DEGRADED');
+  const guarded = ['success', 'ciFailure', 'unresolved', 'revisions', 'interventions'].some(name => comparisons[name].status === 'DEGRADED');
   // Old token-centric plans may still be inspected, but token changes are diagnostics only.
   const primary = comparisons[plan.primaryMetric === 'tokens' ? 'success' : plan.primaryMetric].status;
   const status = guarded || primary === 'DEGRADED' ? 'DEGRADED' :
@@ -335,7 +347,8 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
   const payload = { schemaVersion: 1, planId: plan.planId, activationId: event.eventId,
     asOf: now, rolledBack: Boolean(rollback), rollbackEventId: rollback?.eventId ?? null,
     postWindowEnd: new Date(endPost).toISOString(), windowComplete: asOf >= endPost + plan.followupDays * day,
-    status, recommendation, baseline, post, comparisons, excluded, selected };
+    status, recommendation, baseline, post, comparisons, excluded, selected,
+    ...(shared ? { evidence: selectionEvidence(plan.source, shared.commit, selected) } : {}) };
   const result = { ...payload, resultId: hash(payload) };
   writeImmutable(state, dir(state, 'results'), result.resultId + '.json', result);
   return result;
@@ -352,10 +365,13 @@ export function runCli({ root, config, store: state }) {
     if (process.argv[2] === 'prepare') {
       result = prepareMonitoring(state, proposalId, { category: option('category'), complexity: option('complexity'),
         model: option('model'), primaryMetric: option('metric') }, root);
+    } else if (process.argv[2] === 'history') {
+      result = monitoringHistory({ root, config, store: state }, proposalId,
+        option('limit') === undefined ? 20 : Number(option('limit')));
     } else if (process.argv[2] === 'measure') {
       result = measureMonitoring(state, proposalId, root);
     } else {
-      throw Error('Use prepare|measure --proposal=ID');
+      throw Error('Use prepare|measure --proposal=ID or history [--proposal=ID --limit=20]');
     }
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (error) {
