@@ -127,7 +127,7 @@ MIT. См. `LICENSE`.
 
 ```sh
 # После создания тега v0.4.6; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.6
+npm install -D github:usach87/ai-context#v0.4.7
 npx --no-install ai-context init
 ```
 
@@ -228,3 +228,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Monitoring Integration (v0.4.6)
 
 Оценка качества будущих задач по отчётам и feedback из общей базовой ветки после локально проверенной активации. Очищенные результаты доступны в любом клоне без переноса разрешений. [Руководство](self-improvement/monitoring/README.ru.md).
+
+## Full E2E (v0.4.7)
+
+`npm run test:e2e` в исходном репозитории: две задачи для тестового trigger, пять синтетических наблюдений в каждой когорте Monitoring, восстановление learning в новом клоне, review, trial reports, approval, тестовые ответы GitHub, activation и rollback. Реальные Git-операции, без LLM-запросов. Входит в `npm test`; рабочие пороги не изменены.

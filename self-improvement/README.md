@@ -12,7 +12,7 @@ activation additionally require authenticated read-only access through the `gh` 
 
 ```sh
 # Once the v0.4.6 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.6
+npm install -D github:usach87/ai-context#v0.4.7
 npx --no-install ai-context init
 ```
 
@@ -399,3 +399,7 @@ Shared prepare returns an immutable snapshot recipe artifact. Preview/export the
 ## Monitoring Integration (v0.4.6)
 
 Shared projects measure committed reports/feedback on the configured merged base, not the local archive. Preserve trusted local activation receipts. Export activation observation, monitoring plan, then result in ordinary PRs. `monitoring history` reads sanitized shared observations from any clone. [Guide](monitoring/README.md) · [RU](monitoring/README.ru.md).
+
+## Full E2E (v0.4.7)
+
+`npm run test:e2e` tests the complete integration workflow in disposable repositories. The test trigger threshold is two; monitoring samples are synthetic and retain production minimums. Git operations are real; sessions, review/approval and GitHub responses are fixtures, not proof of live agent improvement. No consumer files or remote PRs are modified by the test.
