@@ -1,6 +1,6 @@
 {
   "name": "ai-context",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Lightweight project context and controlled self-improvement for AI agents",
   "license": "MIT",
   "type": "module",
@@ -24,6 +24,7 @@
     "bin",
     "self-improvement/*.mjs",
     "self-improvement/README.md",
+    "self-improvement/README.ru.md",
     "self-improvement/skills/*/SKILL.md",
     "self-improvement/evaluation/index.mjs",
     "self-improvement/evaluation/controls.json",
@@ -77,6 +78,7 @@
     "self-improvement/monitoring/README.ru.md"
   ],
   "scripts": {
-    "test": "node --test self-improvement/**/*.test.mjs"
+    "test": "node --test self-improvement/**/*.test.mjs",
+    "test:e2e": "node --test --test-name-pattern='FULL E2E' self-improvement/activation/index.test.mjs"
   }
 }

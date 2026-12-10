@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.4.6; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.6
+# После создания тега v0.4.7; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.4.7
 npx --no-install ai-context init
 ```
 
@@ -189,7 +189,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
   репозиторий. При включении init добавляет skill task-reporting и маркированное правило
   в AGENTS.md. Подробности: [Project Storage](self-improvement/storage/README.ru.md).
 
-[Техническое руководство](self-improvement/README.md) содержит полный контракт
+[Техническое руководство](self-improvement/README.ru.md) ([EN](self-improvement/README.md)) содержит полный контракт
 конфигурации, синтетические JSON-примеры, порядок запуска каждого gate, структуру
 хранилища и ограничения.
 
@@ -207,7 +207,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 надёжность, полнота проверок, сокращение повторной работы и лишних вмешательств.
 Экономия токенов — дополнительный эффект, а не обязательный критерий. Рост расхода или
 отсутствие телеметрии сами по себе не обесценивают проверенное улучшение. Сбор токенов
-работает best effort; его можно отключить. См. [Self-Improvement](self-improvement/README.md).
+работает best effort; его можно отключить. См. [Self-Improvement](self-improvement/README.ru.md) ([EN](self-improvement/README.md)).
 
 ## Feedback Lifecycle (v0.4.2)
 
@@ -228,3 +228,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Monitoring Integration (v0.4.6)
 
 Оценка качества будущих задач по отчётам и feedback из общей базовой ветки после локально проверенной активации. Очищенные результаты доступны в любом клоне без переноса разрешений. [Руководство](self-improvement/monitoring/README.ru.md).
+
+## Full E2E (v0.4.7)
+
+`npm run test:e2e` в исходном репозитории: две задачи для тестового trigger, пять синтетических наблюдений в каждой когорте Monitoring, восстановление learning в новом клоне, review, trial reports, approval, тестовые ответы GitHub, activation и rollback. Реальные Git-операции, без LLM-запросов. Входит в `npm test`; рабочие пороги не изменены.

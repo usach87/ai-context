@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.6 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.6
+# After the v0.4.7 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.7
 npx --no-install ai-context init
 ```
 
@@ -135,7 +135,7 @@ in `.agents/skills/`. Full local evidence stays outside source control. With exp
 review, controlled experiments and explicit human approval are mandatory before activation.
 Merge and rollback remain manual.
 
-See [Self-Improvement guide](self-improvement/README.md) for configuration, commands,
+See [Self-Improvement guide](self-improvement/README.md) ([RU](self-improvement/README.ru.md)) for configuration, commands,
 architecture, storage, safety gates, upgrade and limits.
 
 ## Task Lifecycle Manager
@@ -151,7 +151,7 @@ Optional deterministic recommendations based on committed Project Storage: new d
 The primary objective is discovering and validating improvements for future tasks: correctness,
 reliability, better verification, less rework and fewer unnecessary interventions. Token accounting
 is optional best-effort diagnostics, not a prerequisite or success target. Increased or unavailable
-usage alone does not invalidate a verified improvement. See [the Self-Improvement guide](self-improvement/README.md).
+usage alone does not invalidate a verified improvement. See [the Self-Improvement guide](self-improvement/README.md) ([RU](self-improvement/README.ru.md)).
 
 ## Feedback Lifecycle (v0.4.2)
 
@@ -172,3 +172,7 @@ Publish a small snapshot recipe plus a proposal in Project Storage. Restore the 
 ## Monitoring Integration (v0.4.6)
 
 Measure comparable quality outcomes and feedback from the committed project base after locally verified activation. Publish sanitized summaries; read history from any clone without importing approval gates. [Guide](self-improvement/monitoring/README.md).
+
+## Full E2E (v0.4.7)
+
+Run `npm run test:e2e` in the source repository. The disposable Git scenario lowers the test trigger to two managed tasks, retains five synthetic monitoring observations per cohort, restores learning in a new clone and exercises review, reporting trials, approval, mocked GitHub CI, activation, monitoring and rollback. No live model calls. Included in `npm test`.
