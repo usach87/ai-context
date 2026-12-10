@@ -69,3 +69,21 @@ Do not load all historical reports into each task. Use the existing learning ski
 requested bounded retrospectives and independent review/evaluation. Never automatically change
 instructions or perform human approval. Keep the full local archive and lifecycle state outside Git.
 Exclude .ai-context/ from production, container and package outputs.
+
+## Remote agents without a local CLI (v0.4.8, optional)
+
+Prefer the normal managed task lifecycle above whenever a trusted Git/Node checkout is available.
+For GitHub-API-only tasks, use the Remote Agent protocol in the package's
+self-improvement/remote/README.md (or read it from the pinned upstream tag through GitHub API).
+Only use this route if the consumer has already installed the reviewed report workflow and compatible
+package on its default branch. Before changes, record the actual task ID, baseline SHA, start time
+and measurable criteria in the agent context. Do not claim a local task start, telemetry or trigger
+check that did not occur. Work normally, create the substantive commit, then open a same-repo Draft PR
+and send the exact structured /ai-context report creation comment from the guide. Never invent results.
+Read the successful workflow envelope, review the canonical report content, re-check base/head and
+commit only that returned artifact using an expected-head update. Do not hand-author an equivalent
+report, run candidate code on the trusted runner, bypass required CI, or mark ready until CI succeeds.
+The runner's manual report carries agent-reported timing and criteria, not verified tests or user acceptance.
+This path does not replace local approval, activation, rollback or evaluation, and it does not automatically
+run feedback sync or trigger checks. Disclose those gaps; collect actual PR feedback via the existing CLI
+when available. If the workflow or authorization fails, report the blocker rather than faking evidence.

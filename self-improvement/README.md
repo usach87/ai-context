@@ -419,6 +419,7 @@ Shared projects measure committed reports/feedback on the configured merged base
 | Activation / Rollback | [EN](activation/README.md) | [RU](activation/README.ru.md) |
 | Portable Learning State | [EN](learning/README.md) | [RU](learning/README.ru.md) |
 | Monitoring | [EN](monitoring/README.md) | [RU](monitoring/README.ru.md) |
+| Remote Agent | [EN](remote/README.md) | [RU](remote/README.ru.md) |
 
 [Project README](../README.md) · [Русский обзор](README.ru.md)
 

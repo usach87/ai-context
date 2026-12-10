@@ -48,8 +48,12 @@ export function parseComment(event, repository, config) {
   const { body, id, created_at: createdAt } = event.comment;
   if (typeof body !== 'string' || Buffer.byteLength(body) > maxRequest ||
       !body.startsWith('/ai-context report\n')) { throw Error('Invalid remote report request'); }
-  const request = keys(JSON.parse(body.slice('/ai-context report\n'.length)),
+  let payload;
+  try { payload = JSON.parse(body.slice('/ai-context report\n'.length)); }
+  catch { throw Error('Invalid remote request JSON'); }
+  const request = keys(payload,
     ['taskId','base','head','startedAt','task','summary','status','details'], 'request');
+  if (typeof request.taskId !== 'string') { throw Error('Invalid task ID'); }
   const issue = cliTaskKey(undefined, request.taskId);
   if (!sha.test(request.base ?? '') || !sha.test(request.head ?? '') || request.base === request.head ||
       !['completed','failed','cancelled'].includes(request.status)) { throw Error('Invalid requested base/head/status'); }
@@ -92,7 +96,15 @@ export function prepareRemoteReport({root,config}, request) {
   if ([...current].some(([key,entry]) => !previous.has(key) && entry.kind === 'report' &&
       entry.record.codeEvidence?.treeHash === hash)) { throw Error('PR already has a new bound report for this code tree'); }
   const runId=digest(JSON.stringify([request.repository,request.number,request.commentId,request.head]));
-  const checks=(request.details.checks ?? []).map(item=>({name:item.name,result:'Agent-reported: '+item.result}));
+  const observations=request.details.checks ?? [];
+  if (!Array.isArray(observations)) { throw Error('Invalid remote checks'); }
+  const checks=observations.map(item=>{
+    keys(item,['name','result'],'check');
+    if (typeof item.name !== 'string' || typeof item.result !== 'string' || !item.result.trim()) {
+      throw Error('Invalid remote check observation');
+    }
+    return {name:item.name,result:'Agent-reported: '+item.result};
+  });
   const report=createRecord(config.projectId,'report',{
     schemaVersion:2, issue:request.issue, runId, source:'manual', startedAt:request.startedAt,
     recordedAt:request.recordedAt, summary:request.summary, status:request.status, task:request.task,

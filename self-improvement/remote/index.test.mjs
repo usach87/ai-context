@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, delimiter } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openProject } from '../config.mjs';
 import { ProjectStorage } from '../storage/project-storage.mjs';
 import { parseRecord } from '../storage/project-records.mjs';
@@ -102,4 +103,29 @@ test('rejects changed project policy and report-only retries',t=>{
   f.git('checkout','feature');writeFileSync(join(f.root,'ai-context.config.json'),JSON.stringify({...f.project.config,telemetry:{enabled:false}}));
   f.request.head=f.commit('changed config');f.pr.head.sha=f.request.head;f.update();f.git('checkout','main');
   assert.throws(f.run,/cannot change ai-context.config.json/);
+});
+
+test('CLI emits exact report envelope in the GitHub comment environment; other invocations fail closed',
+  { skip: process.platform === 'win32' }, t=>{
+  const f=fixture(t);
+  const eventPath=join(f.root,'..','event.json'), fakeBin=join(f.root,'..','bin');
+  mkdirSync(fakeBin);
+  writeFileSync(eventPath,JSON.stringify(f.event));
+  const responses={
+    'repos/fixture/project/collaborators/fixture-user/permission':{permission:'write'},
+    'repos/fixture/project/pulls/42':f.pr,
+  };
+  writeFileSync(join(fakeBin,'gh'),'#!/usr/bin/env node\nconst fixtures='+JSON.stringify(responses)+
+    ';\nconst result=fixtures[process.argv.at(-1)]; if (!result) process.exit(1); console.log(JSON.stringify(result));\n',
+    {mode:0o755});
+  const cli=fileURLToPath(new URL('../../bin/ai-context.mjs',import.meta.url));
+  const env={...process.env,GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME:'issue_comment',
+    GITHUB_EVENT_PATH:eventPath,GITHUB_REPOSITORY:'fixture/project',PATH:fakeBin+delimiter+process.env.PATH};
+  const run=overrides=>execFileSync(process.execPath,[cli,'remote','github'],{
+    cwd:f.root,encoding:'utf8',stdio:['ignore','pipe','pipe'],env:{...env,...overrides}});
+  assert.deepEqual(JSON.parse(run({})),f.run());
+  assert.throws(()=>run({GITHUB_EVENT_NAME:'pull_request'}),/trusted issue_comment workflow/);
+  f.event.comment.body='/ai-context report\n{"secret":"invalid JSON"';
+  writeFileSync(eventPath,JSON.stringify(f.event));
+  assert.throws(()=>run({}),error=>error.stderr.includes('Invalid remote request JSON')&&!error.stderr.includes('secret'));
 });

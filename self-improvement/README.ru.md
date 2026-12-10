@@ -514,6 +514,7 @@ Git-операции настоящие; сессии, заключения аг
 | Activation / Rollback | [Русский](activation/README.ru.md) | [English](activation/README.md) |
 | Portable Learning State | [Русский](learning/README.ru.md) | [English](learning/README.md) |
 | Monitoring | [Русский](monitoring/README.ru.md) | [English](monitoring/README.md) |
+| Remote Agent | [Русский](remote/README.ru.md) | [English](remote/README.md) |
 
 [Главный README проекта](../README.ru.md) · [English overview](README.md)
 
