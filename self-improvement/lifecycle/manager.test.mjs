@@ -293,27 +293,70 @@ test('version/config mismatch and stale lock do not mutate a run', t => {
   assert.equal(manager.finish(runId, finishInput).state, 'FINALIZED');
 });
 
-test('a failed start before a marker is recoverable only at the actual start boundary', t => {
-  const { manager, project, config } = fixture(t);
+test('missing trace at start does not block quality reporting or count later tokens without a boundary', t => {
+  const { manager, project, config, base } = fixture(t);
   const old = process.env.CODEX_SESSION_ID;
   t.after(() => { if (old === undefined) delete process.env.CODEX_SESSION_ID; else process.env.CODEX_SESSION_ID = old; });
   const sessionId = '44444444-4444-4444-8444-444444444444';
   process.env.CODEX_SESSION_ID = sessionId;
-  assert.throws(() => manager.start({ ...startInput, mode: 'codex' }), /start not established/);
-  const [run] = manager.status().runs;
-  assert.equal(run.state, 'STARTING');
-  assert.equal(project.store.exists('issue-task-example-active.json'), false);
+  const run = manager.start({ ...startInput, mode: 'codex' });
+  assert.equal(run.state, 'RUNNING');
+  assert.deepEqual(run.telemetry, { status: 'unavailable', reason: 'trace-missing' });
   mkdirSync(config.telemetry.codex.sessionsPath);
   const trace = join(config.telemetry.codex.sessionsPath, 'rollout-' + sessionId + '.jsonl');
-  const event = (turn, tokens) => ({ type: 'token_usage_record', payload: {
-    session_id: sessionId, thread_id: sessionId, root_turn_id: turn, response_id: turn,
-    usage: { input_tokens: tokens - 2, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, total_tokens: tokens },
+  writeFileSync(trace, json({ type: 'token_usage_record', payload: {
+    session_id: sessionId, thread_id: sessionId, root_turn_id: 'later', response_id: 'later',
+    usage: { input_tokens: 18, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, total_tokens: 20 },
+  } }));
+  const finish = manager.finish(run.runId, finishInput);
+  assert.equal(finish.state, 'FINALIZED');
+  const report = read(project, archive('task-example', run.runId));
+  assert.equal(report.usage, null);
+  assert.equal(report.outcome.verificationStatus, 'passed');
+  assert.deepEqual(report.telemetry, { status: 'unavailable', reason: 'trace-missing' });
+  const preview = manager.preview(run.runId);
+  assert.deepEqual(preview.artifacts[0].record.telemetry, report.telemetry);
+  manager.export(run.runId, preview.previewId);
+  assert.equal(manager.validate(run.runId, base).state, 'VALIDATED');
+});
+
+test('malformed or rewritten trace does not discard engineering evidence', t => {
+  const { manager, project, config } = fixture(t);
+  const old = process.env.CODEX_SESSION_ID;
+  t.after(() => { if (old === undefined) delete process.env.CODEX_SESSION_ID; else process.env.CODEX_SESSION_ID = old; });
+  const sessionId = '55555555-5555-4555-8555-555555555555';
+  process.env.CODEX_SESSION_ID = sessionId;
+  mkdirSync(config.telemetry.codex.sessionsPath);
+  const trace = join(config.telemetry.codex.sessionsPath, 'rollout-' + sessionId + '.jsonl');
+  writeFileSync(trace, json({ type: 'session_meta', payload: { id: sessionId } }));
+  const first = manager.start({ ...startInput, mode: 'codex' });
+  appendFileSync(trace, '{incomplete');
+  assert.equal(manager.finish(first.runId, finishInput).telemetry.reason, 'trace-unreadable');
+  assert.equal(read(project, archive('task-example', first.runId)).usage, null);
+  writeFileSync(trace, json({ type: 'session_meta', payload: { id: sessionId } }));
+  const second = manager.start({ ...startInput, mode: 'codex' });
+  writeFileSync(trace, json({ type: 'session_meta', payload: { id: 'rewritten' } }));
+  assert.equal(manager.finish(second.runId, finishInput).telemetry.reason, 'trace-changed');
+  assert.equal(read(project, archive('task-example', second.runId)).outcome.verificationStatus, 'passed');
+});
+
+test('auto mode without a session and explicitly disabled telemetry retain reports', t => {
+  const { manager, project } = fixture(t);
+  const old = { CODEX_SESSION_ID: process.env.CODEX_SESSION_ID, CODEX_THREAD_ID: process.env.CODEX_THREAD_ID };
+  t.after(() => { for (const [key, value] of Object.entries(old)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
   } });
-  writeFileSync(trace, json(event('before-actual-start', 100)));
-  assert.equal(manager.resume(run.runId).state, 'RUNNING');
-  appendFileSync(trace, json(event('after-actual-start', 20)));
-  manager.finish(run.runId, finishInput);
-  assert.equal(read(project, archive('task-example', run.runId)).usage.total_tokens, 20);
+  delete process.env.CODEX_SESSION_ID; delete process.env.CODEX_THREAD_ID;
+  const first = manager.start({ issue: 'task-auto', task: startInput.task });
+  assert.equal(first.mode, 'manual');
+  assert.equal(manager.finish(first.runId, finishInput).telemetry.reason, 'manual-mode');
+  project.config.telemetry.enabled = false;
+  process.env.CODEX_SESSION_ID = '66666666-6666-4666-8666-666666666666';
+  const second = manager.start({ issue: 'task-disabled', task: startInput.task });
+  assert.equal(manager.finish(second.runId, finishInput).telemetry.status, 'disabled');
+  const report = read(project, archive('task-disabled', second.runId));
+  assert.equal(report.usage, null);
+  assert.equal(report.outcome.verificationStatus, 'passed');
 });
 
 test('retry export accepts identical partially written artifacts without duplicating them', t => {

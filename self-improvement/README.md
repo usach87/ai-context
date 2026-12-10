@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.0 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.0
+# Once the v0.4.1 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.1
 npx --no-install ai-context init
 ```
 
@@ -356,3 +356,26 @@ For normal tasks use the [Lifecycle Manager](lifecycle/README.md) via the update
 ## Trigger Engine (v0.4.0)
 
 See the [Trigger Engine guide](triggers/README.md) for opt-in policy, read-only base checks, explicit preparation/recording and Git-native retrospective history. Recommendations do not invoke Learning Agent or authorize improvements.
+
+## Quality-first policy (v0.4.1)
+
+The purpose of learning is useful, evidence-backed improvements to future task outcomes,
+including correctness, reliability, verification, fewer revisions/interventions and fewer unresolved
+findings. Token savings are a possible secondary benefit, not the optimization objective. A justified
+proposal and independently verified improvement do not require a reduction in tokens.
+
+`task start` defaults to auto mode: a recognized session selects codex; otherwise manual.
+`--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
+ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
+Optional `telemetry.enabled: false` disables collection. Session identity remains required for an
+explicit Codex run; independent evaluation still needs comparable, actual sessions and model evidence.
+Do not start extra sessions solely to obtain token counts.
+
+New reports optionally contain `telemetry: {status, reason}`. `observed` means compatible records
+were captured before finish, not full cost or complete child coverage. `unavailable` and `disabled`
+carry fixed reason codes and null usage. Old v2 artifacts without this field remain valid and immutable.
+Root trace reads are limited to 32 MiB per file, 64 MiB and 512 candidate files per finish scan;
+recently modified traces only. These limits, concurrent appends and reused agents can affect coverage.
+Missing/corrupt token archives do not block quality monitoring. New monitoring plans default to success;
+revisions, interventions and unresolved findings can be primary instead. Token comparisons are diagnostic
+only. Existing token-primary plans are interpreted using success for the overall verdict.

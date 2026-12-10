@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.0 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.0
+# After the v0.4.1 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.1
 npx --no-install ai-context init
 ```
 
@@ -145,3 +145,10 @@ Version 0.3.0 adds a deterministic local task orchestrator. The existing per-PR 
 ## Trigger Engine (v0.4.0)
 
 Optional deterministic recommendations based on committed Project Storage: new distinct tasks, failed test/CI criteria and human interventions. The task-reporting skill checks once at task start; no automatic learning or network. A completed, explicitly recorded retrospective consumes only its selected evidence after merge. [Guide](self-improvement/triggers/README.md).
+
+## Quality-first Self-Improvement (v0.4.1)
+
+The primary objective is discovering and validating improvements for future tasks: correctness,
+reliability, better verification, less rework and fewer unnecessary interventions. Token accounting
+is optional best-effort diagnostics, not a prerequisite or success target. Increased or unavailable
+usage alone does not invalidate a verified improvement. See [the Self-Improvement guide](self-improvement/README.md).

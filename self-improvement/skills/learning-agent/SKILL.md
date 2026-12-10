@@ -48,3 +48,11 @@ retrospective, not a mandatory extra model call after each task.
 Never modify AGENTS.md, skills, application code, tests or workflows as part of a retrospective.
 Never apply a proposal, commit raw local evidence, call a separate paid API, deploy or start an automatic
 learning loop. Report missing local state or unsupported evidence honestly.
+
+## Quality-first objective
+
+Find evidence-backed opportunities to improve future tasks: correctness, reliability, verification,
+less rework, fewer unnecessary interventions, clearer instructions and better workflows.
+A useful improvement need not save tokens. Token observations are secondary and may be missing
+or incomplete. Do not reject a justified proposal solely because token data is unavailable or cost
+may increase. Describe any observed trade-off; prefer real evidence over invented metrics.

@@ -188,7 +188,7 @@ function merged(f) {
 
 
 const day = 86400000;
-const cohort = { category: 'backend', complexity: 'medium', model: 'test-model', primaryMetric: 'tokens' };
+const cohort = { category: 'backend', complexity: 'medium', model: 'test-model', primaryMetric: 'success' };
 const iso = value => new Date(value).toISOString();
 
 function activated(t) {
@@ -238,11 +238,13 @@ test('verified activation only; frozen plan and Git fingerprints match Task Repo
   assert.equal(f.plan.instructionHashes.post, captureConfiguration(f.variant).instructionsHash);
   assert.equal(prepareMonitoring(f.state, f.proposal.proposalId, cohort, f.cwd, f.now).planId, f.plan.planId);
   assert.throws(() => prepareMonitoring(f.state, f.proposal.proposalId,
-    { ...cohort, primaryMetric: 'success' }, f.cwd, f.now), /Immutable monitoring plan/);
+    { ...cohort, primaryMetric: 'revisions' }, f.cwd, f.now), /Immutable monitoring plan/);
+  assert.throws(() => prepareMonitoring(f.state, f.proposal.proposalId,
+    { ...cohort, primaryMetric: 'tokens' }, f.cwd, f.now), /Invalid category or primary metric/);
   assert.equal(measure(f).status, 'INSUFFICIENT_DATA');
 });
 
-test('comparable distinct issues show lower tokens; early feedback and unknown CI stay separate', t => {
+test('lower tokens are diagnostic only; unchanged quality stays stable', t => {
   const f = activated(t);
   for (let n = 0; n < 5; n++) {
     addReport(f, 'baseline', n);
@@ -250,7 +252,8 @@ test('comparable distinct issues show lower tokens; early feedback and unknown C
   }
   assert.equal(measure(f, 2).status, 'INSUFFICIENT_DATA');
   const result = measure(f);
-  assert.equal(result.status, 'IMPROVED');
+  assert.equal(result.status, 'STABLE');
+  assert.equal(result.comparisons.tokens.status, 'IMPROVED');
   assert.equal(result.baseline.metrics.tokens.mean, 100);
   assert.equal(result.post.metrics.tokens.mean, 80);
   assert.equal(result.post.metrics.ciFailure.known, 0);
@@ -341,7 +344,7 @@ test('rollback closes the observation window and prevents a new rollback recomme
   assert.equal(result.recommendation, 'ACTIVATION_ALREADY_ROLLED_BACK');
 });
 
-test('missing token evidence is unknown, not zero; tampered token evidence fails closed', t => {
+test('missing or corrupt token evidence is unknown without blocking quality monitoring', t => {
   const f = activated(t);
   for (let n = 0; n < 5; n++) {
     addReport(f, 'baseline', n);
@@ -349,11 +352,13 @@ test('missing token evidence is unknown, not zero; tampered token evidence fails
   }
   const result = measure(f);
   assert.equal(result.post.metrics.tokens.unknown, 1);
-  assert.equal(result.status, 'INSUFFICIENT_DATA');
+  assert.equal(result.status, 'STABLE');
+  assert.equal(result.comparisons.tokens.status, 'INSUFFICIENT_DATA');
   const r = addReport(f, 'post', 9);
   const eventPath = join(f.state, 'events', 'issue-' + r.issue + '-run-' + r.runId + '.jsonl');
   writeFileSync(eventPath, '{}\n');
-  assert.throws(() => measure(f), /Token archive mismatch/);
+  assert.equal(measure(f).post.metrics.tokens.unknown, 2);
+  assert.equal(measure(f).status, 'STABLE');
 });
 
 test('confirmed regression blocks positive verdict even when later resolved', t => {
@@ -374,4 +379,15 @@ test('confirmed regression blocks positive verdict even when later resolved', t 
   assert.equal(result.post.confirmedRegressionIssues, 1);
   assert.equal(result.status, 'INSUFFICIENT_DATA');
   assert.equal(result.recommendation, 'REVIEW_CONFIRMED_REGRESSIONS');
+});
+
+test('better verified outcomes remain an improvement despite higher or missing token usage', t => {
+  const f = activated(t);
+  for (let n = 0; n < 5; n++) {
+    addReport(f, 'baseline', n, { status: n === 0 ? 'failed' : 'passed' });
+    addReport(f, 'post', n, { mutate: r => { r.usage.input_tokens = 190; r.usage.total_tokens = 200; } });
+  }
+  const result = measure(f);
+  assert.equal(result.comparisons.tokens.status, 'DEGRADED');
+  assert.equal(result.status, 'IMPROVED');
 });

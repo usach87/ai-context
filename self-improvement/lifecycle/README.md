@@ -90,3 +90,5 @@ continue through their original evaluation workflow. The package does not automa
 load historical context, start a learning cycle, apply proposals, or alter AGENTS.md
 during tasks. Feedback/learning/review/evaluation/activation/monitoring retain their
 existing commands and independent gates.
+
+Since v0.4.1 task start defaults to auto (manual without a recognized Codex session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.

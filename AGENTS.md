@@ -87,3 +87,7 @@ Ask:
 > Will this information change how an agent should perform a task today?
 
 If not, it probably should not be active AI context.
+
+## Self-Improvement objective
+
+Prioritize verified improvements to future task outcomes and engineering workflow. Token savings are optional; unknown or increased token usage alone must not block a justified improvement. Preserve independent review, evaluation and explicit human approval.

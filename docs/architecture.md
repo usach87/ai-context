@@ -55,3 +55,7 @@ Include only decisions that still constrain implementation today.
 - [decision] — [current consequence]
 
 Historical decisions belong in separate historical/ADR documentation, not active agent context.
+
+## Self-Improvement objective
+
+Optimize future task quality and engineering workflow through evidence, controlled evaluation and human approval. Token use is secondary diagnostic information, not a prerequisite for learning or activation.
