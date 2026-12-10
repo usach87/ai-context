@@ -300,7 +300,7 @@ test('verified rollback restores only originally evaluated target', t => {
   const rollback = call(f, recordRollback, 43, rollbackHead);
   assert.equal(rollback.stage, 'rolled-back');
   assert.equal(rollback.data.activationId, activation.eventId);
-  assert.throws(() => call(f, prepareRollback), /Target changed/);
+  assert.throws(() => call(f, prepareRollback), /Target changed|already rolled back/);
 });
 
 test('cancel is explicit and permanent; open PR must be manually closed', t => {

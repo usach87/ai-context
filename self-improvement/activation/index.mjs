@@ -267,6 +267,7 @@ export function history(state, proposalId, cwd = process.cwd()) {
 export function prepareRollback(state, proposalId, cwd = process.cwd(), execute = execFileSync) {
   const { identity } = context(state, proposalId, cwd);
   const activation = readEvent(state, identity, 'activated');
+  if (existing(state, identity, 'rolled-back')) { throw Error('Activation already rolled back'); }
   const main = githubVerifier(identity.githubPolicy).mainHead(execute);
   assertRollbackBase(cwd, identity, activation, main);
   const stage = 'rollback-plan-' + main;

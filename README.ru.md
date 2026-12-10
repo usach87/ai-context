@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.4.2; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.2
+# После создания тега v0.4.3; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.4.3
 npx --no-install ai-context init
 ```
 
@@ -166,7 +166,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 
 Команды: `ai-context report start|finish`, `feedback record|sync|list`,
 `learning prepare|propose`, `review prepare|record`,
-`evaluation prepare|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|rollback`,
+`evaluation prepare|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback`,
 `monitoring prepare|measure`. Используйте `npx --no-install ai-context`.
 Подключайте только нужный skill, например `learning-agent` при ретроспективе
 (полная инструкция: `npx --no-install ai-context skill learning-agent`).
@@ -212,3 +212,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Feedback Lifecycle (v0.4.2)
 
 Привязка отчёта к дереву кода, сбор фактического CI/ревью по точному PR head через read-only gh, очищенные batch с явным экспортом без исходного локального архива. Опциональная проверка в начале задачи. [Руководство](self-improvement/feedback/README.ru.md).
+
+## Activation / Rollback (v0.4.3)
+
+Кандидат с Project Storage состоит ровно из двух линейных коммитов: один согласованный файл, затем привязанный Task Report и опциональный feedback предыдущих задач. Evaluation и человек одобряют итоговый SHA. Откат требует отдельного человеческого одобрения и проверки CI до merge. [Руководство](self-improvement/activation/README.ru.md).
