@@ -25,7 +25,7 @@ npx --no-install ai-context storage validate --committed --base=BASE_SHA --head=
 At least one newly added report must match the exact head code tree and bytes; historical reports
 may describe earlier runs. Do not pass the synthetic merge commit as head. This validates binding,
 not authenticity or completeness of quality claims. Existing --require-report remains supported.
-Activation/rollback candidate compatibility with the per-PR report gate is a separate blocker.
+Since v0.4.3 activation/rollback candidates support this gate through the exact two-commit contract; see [Activation](../activation/README.md).
 
 ## Collect and publish
 

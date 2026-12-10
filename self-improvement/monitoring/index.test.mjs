@@ -11,7 +11,7 @@ import { prepare, saveProposal, hash } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
 import { prepareEvaluation, recordEvaluation, taskInput } from '../evaluation/index.mjs';
 import { recordDecision, linkPr, readyToMerge, recordActivation, prepareRollback,
-  recordRollback } from '../activation/index.mjs';
+  recordRollback, approveRollback, readyRollback } from '../activation/index.mjs';
 
 import { prepareMonitoring, measureMonitoring, instructionHash } from './index.mjs';
 
@@ -329,12 +329,16 @@ test('rollback closes the observation window and prevents a new rollback recomme
   f.childGit('add', '.');
   f.childGit('commit', '-qm', 'manual revert');
   const head = f.childGit('rev-parse', 'HEAD');
+  call(f, approveRollback, head, 'APPROVE ROLLBACK ' + head);
   f.remote.pr = { ...f.remote.pr, number: 43, head: { ...f.remote.pr.head, sha: head },
+    base: { ...f.remote.pr.base, sha: f.options.candidateCommit }, state: 'open', merged: false,
     html_url: 'https://github.com/' + repository + '/pull/43', merge_commit_sha: head,
     created_at: iso(f.merge + 1000), merged_at: iso(f.merge + 2000) };
   f.remote.run = { ...f.remote.run, head_sha: head, pull_requests: [{ number: 43,
     base: { ref: 'main', sha: f.options.candidateCommit, repo: { id: 8 } },
     head: { sha: head, repo: { id: 8 } } }] };
+  call(f, readyRollback, 43, head);
+  f.remote.pr.state = 'closed'; f.remote.pr.merged = true;
   f.remote.main = head;
   call(f, recordRollback, 43, head);
   addReport(f, 'post', 1);

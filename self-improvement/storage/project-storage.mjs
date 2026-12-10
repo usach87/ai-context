@@ -186,7 +186,7 @@ const localArtifacts = [
   ['review', /^learning\/reviews\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'reviewId'],
   ['evaluation-plan', /^learning\/evaluations\/plans\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'planId'],
   ['evaluation', /^learning\/evaluations\/results\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'evaluationId'],
-  ['activation', /^learning\/activation\/([a-f0-9]{64})-([a-f0-9]{40})-(decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rolled-back)\.json$/, 'eventId'],
+  ['activation', /^learning\/activation\/([a-f0-9]{64})-([a-f0-9]{40})-(decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rollback-decision-[a-f0-9]{40}|rollback-ready-[a-f0-9]{40}-[0-9]+-[0-9]+|rolled-back)\.json$/, 'eventId'],
   ['monitoring-plan', /^learning\/monitoring\/plans\/([a-f0-9]{64})\.json$/, 'planId'],
   ['monitoring', /^learning\/monitoring\/results\/([a-f0-9]{64})\.json$/, 'resultId'],
 ];

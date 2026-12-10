@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.2 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.2
+# Once the v0.4.3 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.3
 npx --no-install ai-context init
 ```
 
@@ -219,8 +219,10 @@ If independent context is unavailable, abstain.
 
 ## 5. Evaluation
 
-Use `learning-evaluator` only after PASS_FOR_EVALUATION. A candidate is a single direct-child
-commit modifying only the reviewed regular file. Protect package/config/controls/gate files.
+Use `learning-evaluator` only after PASS_FOR_EVALUATION. A local-only candidate is a single direct-child
+commit modifying only the reviewed regular file. With Project Storage enabled the candidate must have
+exactly two linear commits: the reviewed target change, then one bound verified preparation report and
+optional prior-task feedback. Evaluate the final SHA, not the first commit. See [Activation](activation/README.md). Protect package/config/controls/gate files.
 Never execute candidate scripts with secrets or production access. Keep the clean baseline
 checkout, trusted installed CLI from that baseline and detached candidate worktree.
 
@@ -281,9 +283,9 @@ receipt; verify merged Git tree and ancestry afterward. A different baseline mea
 No actual activation is claimed without verified receipts. This local CLI gate is procedural,
 not authenticated human identity or branch protection; configure branch protection separately.
 
-Rollback: use activation prepare-rollback; the human creates and merges a separate revert PR
-with CI, then fetch the branch and record `activation rollback --proposal=ID --pr=N --head=SHA`.
-Never overwrite subsequent changes. Use `history` for receipts.
+Rollback requires prepare-rollback, preview-rollback, human approve-rollback, a separate PR,
+ready-rollback before manual merge, and rollback after fetching. Use the exact final rollback SHA.
+See [Activation / Rollback](activation/README.md). Never overwrite subsequent changes. Use `history` for receipts.
 
 ## 7. Monitoring
 
@@ -385,4 +387,4 @@ only. Existing token-primary plans are interpreted using success for the overall
 
 ## Feedback Lifecycle (v0.4.2)
 
-See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback CI compatibility and monitoring integration remain separate.
+See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback supports shared reports since v0.4.3; shared monitoring integration remains separate.

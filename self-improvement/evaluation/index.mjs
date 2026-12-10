@@ -9,6 +9,7 @@ const { basename, join } = posix;
 import { hash, readProposal, writeImmutable } from '../learning/index.mjs';
 import { readReview, repositoryBaseline } from '../review/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { validateCandidate } from '../activation/candidate.mjs';
 import { sumUsage } from '../telemetry/codex.mjs';
 
 const commitPattern = /^[a-f0-9]{40}$/;
@@ -27,26 +28,7 @@ function git(cwd, ...args) {
 }
 
 function candidateIdentity(cwd, baseline, candidate, target) {
-  if (typeof candidate !== 'string' || !commitPattern.test(candidate) || candidate === baseline) {
-    throw Error('Candidate must be a full distinct commit SHA');
-  }
-  const parents = git(cwd, 'rev-list', '--parents', '-n', '1', candidate).trim().split(' ');
-  if (parents.length !== 2 || parents[0] !== candidate || parents[1] !== baseline) {
-    throw Error('Candidate must be a single direct child of reviewed baseline');
-  }
-  const changed = git(cwd, 'diff', '--name-only', '--no-renames', '-z', baseline, candidate, '--')
-    .split('\0').filter(Boolean);
-  if (changed.length !== 1 || changed[0] !== target) { throw Error('Candidate may change only the reviewed target'); }
-  const modeAt = commit => git(cwd, 'ls-tree', commit, '--', target).split(' ')[0];
-  const before = modeAt(baseline);
-  const after = modeAt(candidate);
-  if (!['100644', '100755'].includes(after) || (before && before !== after) || (!before && after !== '100644')) {
-    throw Error('Candidate must add or edit a regular file without changing mode');
-  }
-  // Protect the evaluator's own harness, even if a proposal targets it.
-  if (/^scripts\/local-codex\/(?:learning-evaluation|interactive|usage)\//.test(target)) {
-    throw Error('Evaluation harness changes require a separate evaluation design');
-  }
+  validateCandidate(cwd, baseline, candidate, target);
   return candidate;
 }
 

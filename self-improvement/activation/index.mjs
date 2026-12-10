@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { hash, readProposal, writeImmutable } from '../learning/index.mjs';
 import { githubVerifier } from './github.mjs';
 import { readEvaluation } from '../evaluation/index.mjs';
+import { validateCandidate, protectTarget } from './candidate.mjs';
 
 const shaPattern = /^[a-f0-9]{40}$/;
 const idPattern = /^[a-f0-9]{64}$/;
@@ -39,12 +40,15 @@ function context(state, proposalId, cwd) {
     throw Error('Workflow and learning infrastructure changes require a separate manual process');
   }
   const { evaluationId, planId, reviewId, snapshotId, baselineCommit, candidateCommit } = evaluation;
-  const policy = readBaselineConfig(cwd, baselineCommit).github;
+  const baselineConfig = readBaselineConfig(cwd, baselineCommit);
+  protectTarget(proposal.targetPath, baselineConfig);
+  const policy = baselineConfig.github;
   if (!policy) { throw Error('Configure GitHub activation policy in reviewed baseline'); }
   const identity = { proposalId, evaluationId, planId, reviewId, snapshotId, baselineCommit, candidateCommit,
     aiContextVersion: evaluation.aiContextVersion, githubPolicy: policy,
     targetPath: proposal.targetPath, candidateTree: git(cwd, 'rev-parse', candidateCommit + '^{tree}') };
-  return { identity, proposal, evaluation };
+  const candidate = validateCandidate(cwd, baselineCommit, candidateCommit, proposal.targetPath);
+  return { identity, proposal, evaluation, candidate };
 }
 
 function pathFor(state, identity, stage) {
@@ -97,10 +101,10 @@ function summarize(rows, arm) {
 }
 
 export function preview(state, proposalId, cwd = process.cwd(), execute = execFileSync) {
-  const { identity, proposal, evaluation } = context(state, proposalId, cwd);
+  const { identity, proposal, evaluation, candidate } = context(state, proposalId, cwd);
   requireBaseline(identity, execute);
   return {
-    ...identity, title: proposal.title, observation: proposal.observation, expectedEffect: proposal.expectedEffect,
+    ...identity, candidate, title: proposal.title, observation: proposal.observation, expectedEffect: proposal.expectedEffect,
     risks: proposal.risks, improved: evaluation.improved,
     metrics: { baseline: summarize(evaluation.rows, 'baseline'), candidate: summarize(evaluation.rows, 'candidate') },
     diff: git(cwd, 'diff', '--no-ext-diff', '--no-textconv', identity.baselineCommit,
@@ -222,24 +226,33 @@ export function recordActivation(state, proposalId, cwd = process.cwd(), execute
 }
 
 function rollbackIdentity(cwd, identity, activation, head) {
-  const parts = git(cwd, 'rev-list', '--parents', '-n', '1', sha(head)).split(' ');
-  if (parts.length !== 2) { throw Error('Rollback must be one direct-child commit'); }
-  const parent = sha(parts[1]);
-  try {
-    git(cwd, 'merge-base', '--is-ancestor', activation.data.mergeCommit, parent);
-  } catch {
-    throw Error('Rollback baseline does not contain activation');
-  }
-  const paths = git(cwd, 'diff', '--name-only', '--no-renames', parent, head, '--').split('\n');
-  if (paths.length !== 1 || paths[0] !== identity.targetPath ||
-      git(cwd, 'ls-tree', parent, '--', identity.targetPath) !==
-        git(cwd, 'ls-tree', identity.candidateCommit, '--', identity.targetPath) ||
-      git(cwd, 'ls-tree', head, '--', identity.targetPath) !==
-        git(cwd, 'ls-tree', identity.baselineCommit, '--', identity.targetPath)) {
-    throw Error('Rollback must restore only the original target without overwriting later changes');
-  }
-  return parent;
+  const originalConfig = readBaselineConfig(cwd, identity.baselineCommit);
+  const parents = value => git(cwd, 'rev-list', '--parents', '-n', '1', sha(value)).split(' ');
+  const parts = parents(head);
+  if (parts.length !== 2) { throw Error('Rollback candidate must have one parent'); }
+  const code = originalConfig.storage.project?.enabled ? parts[1] : head;
+  const codeParents = parents(code);
+  if (codeParents.length !== 2) { throw Error('Rollback code must be one direct child'); }
+  const base = sha(codeParents[1]);
+  assertRollbackBase(cwd, identity, activation, base);
+  return validateCandidate(cwd, base, head, identity.targetPath, { restoreFrom: identity.baselineCommit });
 }
+
+function assertRollbackBase(cwd, identity, activation, base) {
+  try { git(cwd, 'merge-base', '--is-ancestor', activation.data.mergeCommit, base); }
+  catch { throw Error('Rollback baseline does not contain activation'); }
+  const config = readBaselineConfig(cwd, base);
+  const original = readBaselineConfig(cwd, identity.baselineCommit);
+  if (JSON.stringify(config.github) !== JSON.stringify(identity.githubPolicy) ||
+      Boolean(config.storage.project?.enabled) !== Boolean(original.storage.project?.enabled) ||
+      config.projectId !== original.projectId) { throw Error('Rollback project or CI policy changed; separate manual review required'); }
+  if (git(cwd, 'ls-tree', base, '--', identity.targetPath) !==
+      git(cwd, 'ls-tree', identity.candidateCommit, '--', identity.targetPath) ||
+      git(cwd, 'log', '--full-history', '--format=%H', activation.data.mergeCommit + '..' + base, '--', identity.targetPath)) {
+    throw Error('Target changed after activation; manual conflict review required');
+  }
+}
+
 
 export function history(state, proposalId, cwd = process.cwd()) {
   const { identity } = context(state, proposalId, cwd);
@@ -254,16 +267,9 @@ export function history(state, proposalId, cwd = process.cwd()) {
 export function prepareRollback(state, proposalId, cwd = process.cwd(), execute = execFileSync) {
   const { identity } = context(state, proposalId, cwd);
   const activation = readEvent(state, identity, 'activated');
+  if (existing(state, identity, 'rolled-back')) { throw Error('Activation already rolled back'); }
   const main = githubVerifier(identity.githubPolicy).mainHead(execute);
-  try {
-    git(cwd, 'merge-base', '--is-ancestor', activation.data.mergeCommit, main);
-  } catch {
-    throw Error('Activation not present in current base branch');
-  }
-  if (git(cwd, 'ls-tree', main, '--', identity.targetPath) !==
-      git(cwd, 'ls-tree', identity.candidateCommit, '--', identity.targetPath)) {
-    throw Error('Target changed after activation; manual conflict review required');
-  }
+  assertRollbackBase(cwd, identity, activation, main);
   const stage = 'rollback-plan-' + main;
   const prior = existing(state, identity, stage);
   return prior ?? saveEvent(state, identity, stage, {
@@ -272,31 +278,99 @@ export function prepareRollback(state, proposalId, cwd = process.cwd(), execute 
   });
 }
 
-export function recordRollback(state, proposalId, number, head, cwd = process.cwd(), execute = execFileSync) {
+function rollbackContext(state, proposalId, head, cwd) {
   const { identity } = context(state, proposalId, cwd);
   const activation = readEvent(state, identity, 'activated');
+  if (existing(state, identity, 'rolled-back')) { throw Error('Activation already rolled back'); }
+  const candidate = rollbackIdentity(cwd, identity, activation, head);
+  const plan = readEvent(state, identity, 'rollback-plan-' + candidate.baseline);
+  if (plan.data.activationId !== activation.eventId || plan.data.main !== candidate.baseline) {
+    throw Error('Rollback candidate does not match prepared baseline');
+  }
+  return { identity, activation, candidate, plan };
+}
+function requireRollbackBase(identity, candidate, execute) {
+  if (githubVerifier(identity.githubPolicy).mainHead(execute) !== candidate.baseline) {
+    throw Error('Remote rollback base changed; prepare a new rollback');
+  }
+}
+export function previewRollback(state, proposalId, head, cwd = process.cwd(), execute = execFileSync) {
+  const { identity, activation, candidate, plan } = rollbackContext(state, proposalId, head, cwd);
+  requireRollbackBase(identity, candidate, execute);
+  return { proposalId, activationId: activation.eventId, planId: plan.eventId, candidate,
+    diff: git(cwd, 'diff', '--no-ext-diff', '--no-textconv', candidate.baseline, head, '--', identity.targetPath),
+    decision: existing(state, identity, 'rollback-decision-' + candidate.baseline) };
+}
+// Invoked by the human-only TTY command. Not an authenticated identity.
+export function approveRollback(state, proposalId, head, confirmation, cwd = process.cwd(), execute = execFileSync) {
+  const { identity, activation, candidate, plan } = rollbackContext(state, proposalId, head, cwd);
+  requireRollbackBase(identity, candidate, execute);
+  if (confirmation !== 'APPROVE ROLLBACK ' + head) { throw Error('Exact manual rollback confirmation required'); }
+  const stage = 'rollback-decision-' + candidate.baseline;
+  const prior = existing(state, identity, stage);
+  if (prior && prior.data.head !== head) { throw Error('Immutable rollback approval conflict'); }
+  return prior ?? saveEvent(state, identity, stage, { activationId: activation.eventId, planId: plan.eventId,
+    head, recordedAt: new Date().toISOString() });
+}
+function approvedRollback(state, ctx) {
+  const { identity, activation, plan, candidate } = ctx;
+  const decision = readEvent(state, identity, 'rollback-decision-' + candidate.baseline);
+  if (decision.data.head !== candidate.head || decision.data.planId !== plan.eventId ||
+      decision.data.activationId !== activation.eventId) { throw Error('Rollback approval does not match exact candidate'); }
+  return decision;
+}
+export function readyRollback(state, proposalId, number, head, cwd = process.cwd(), execute = execFileSync) {
+  const ctx = rollbackContext(state, proposalId, head, cwd);
+  const { identity, candidate } = ctx;
+  const decision = approvedRollback(state, ctx);
+  requireRollbackBase(identity, candidate, execute);
+  const verifier = githubVerifier(identity.githubPolicy);
+  const pr = verifier.pull(number, head, execute);
+  if (pr.state !== 'open' || pr.merged !== false || pr.base.sha !== candidate.baseline ||
+      Date.parse(date(pr.created_at)) < Math.floor(Date.parse(decision.data.recordedAt) / 1000) * 1000) {
+    throw Error('Rollback PR must be open on approved baseline and created after approval');
+  }
+  const ci = verifier.successfulCi(pr, head, candidate.baseline, execute);
+  requireRollbackBase(identity, candidate, execute);
+  if (Date.parse(ci.completedAt) > Date.now()) { throw Error('CI completion timestamp is in the future'); }
+  const stage = 'rollback-ready-' + candidate.baseline + '-' + ci.runId + '-' + ci.attempt;
+  const prior = existing(state, identity, stage);
+  if (prior && (prior.data.number !== number || prior.data.head !== head ||
+      JSON.stringify(prior.data.ci) !== JSON.stringify(ci))) { throw Error('Rollback readiness conflict'); }
+  return prior ?? saveEvent(state, identity, stage, { decisionId: decision.eventId, number, head, ci,
+    checkedAt: new Date().toISOString() });
+}
+
+export function recordRollback(state, proposalId, number, head, cwd = process.cwd(), execute = execFileSync) {
+  const { identity } = context(state, proposalId, cwd);
   const prior = existing(state, identity, 'rolled-back');
   if (prior) {
     if (prior.data.number !== number || prior.data.head !== head) { throw Error('Immutable rollback conflict'); }
     return prior;
   }
-  const pr = githubVerifier(identity.githubPolicy).pull(number, sha(head), execute);
-  const main = githubVerifier(identity.githubPolicy).mainHead(execute);
-  const parent = rollbackIdentity(cwd, identity, activation, head);
-  const plan = readEvent(state, identity, 'rollback-plan-' + parent);
-  if (plan.data.activationId !== activation.eventId || plan.data.main !== parent ||
-      Date.parse(date(pr.created_at)) < Math.floor(Date.parse(plan.data.preparedAt) / 1000) * 1000) {
-    throw Error('Rollback PR does not match prepared rollback baseline');
+  const ctx = rollbackContext(state, proposalId, head, cwd);
+  const { activation, candidate, plan } = ctx;
+  const decision = approvedRollback(state, ctx);
+  const verifier = githubVerifier(identity.githubPolicy);
+  const pr = verifier.pull(number, sha(head), execute);
+  if (pr.base.sha !== candidate.baseline ||
+      Date.parse(date(pr.created_at)) < Math.floor(Date.parse(decision.data.recordedAt) / 1000) * 1000) {
+    throw Error('Rollback PR does not match approved rollback baseline');
   }
-  const mergeCommit = mergedTree(cwd, pr, parent, head, main);
-  const ci = githubVerifier(identity.githubPolicy).successfulCi(pr, head, parent, execute);
+  const ci = verifier.successfulCi(pr, head, candidate.baseline, execute);
+  const readiness = readEvent(state, identity, 'rollback-ready-' + candidate.baseline + '-' + ci.runId + '-' + ci.attempt);
   const mergedAt = date(pr.merged_at);
-  if (Date.parse(ci.completedAt) > Date.parse(mergedAt) ||
+  if (readiness.data.decisionId !== decision.eventId || readiness.data.number !== number ||
+      readiness.data.head !== head || JSON.stringify(readiness.data.ci) !== JSON.stringify(ci) ||
+      Date.parse(ci.completedAt) > Date.parse(mergedAt) ||
+      Date.parse(readiness.data.checkedAt) > Date.parse(mergedAt) + 999 ||
       Date.parse(mergedAt) <= Date.parse(activation.data.mergedAt)) {
-    throw Error('Invalid rollback merge or CI timing');
+    throw Error('No matching successful pre-merge rollback verification');
   }
+  const main = verifier.mainHead(execute);
+  const mergeCommit = mergedTree(cwd, pr, candidate.baseline, head, main);
   return saveEvent(state, identity, 'rolled-back', { activationId: activation.eventId, planId: plan.eventId,
-    number, head, mergeCommit, mergedAt, ci, observedMain: main });
+    decisionId: decision.eventId, readyId: readiness.eventId, number, head, mergeCommit, mergedAt, ci, observedMain: main });
 }
 
 function option(name) {
@@ -325,11 +399,21 @@ export async function runCli({ root, store: state }) {
     else if (action === 'activate') { result = recordActivation(state, proposalId, root); }
     else if (action === 'history') { result = history(state, proposalId, root); }
     else if (action === 'prepare-rollback') { result = prepareRollback(state, proposalId, root); }
+    else if (action === 'preview-rollback') { result = previewRollback(state, proposalId, option('head'), root); }
+    else if (action === 'approve-rollback') {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) { throw Error('Manual rollback decision requires a local TTY'); }
+      const head = option('head');
+      const details = previewRollback(state, proposalId, head, root);
+      process.stdout.write(JSON.stringify(details, null, 2) + '\n');
+      const terminal = createInterface({ input: process.stdin, output: process.stdout });
+      try { result = approveRollback(state, proposalId, head, await terminal.question('Type APPROVE ROLLBACK ' + head + ': '), root); }
+      finally { terminal.close(); }
+    } else if (action === 'ready-rollback') { result = readyRollback(state, proposalId, Number(option('pr')), option('head'), root); }
     else if (action === 'rollback') {
       result = recordRollback(state, proposalId, Number(option('pr')), option('head'), root);
     }
     else {
-      throw Error('Use preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|rollback' +
+      throw Error('Use preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback' +
         ' --proposal=ID');
     }
     process.stdout.write(JSON.stringify(result) + '\n');

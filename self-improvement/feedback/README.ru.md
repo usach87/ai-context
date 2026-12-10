@@ -21,7 +21,7 @@ npx --no-install ai-context storage validate --committed --base=BASE_SHA --head=
 ```
 Хотя бы один новый отчёт должен соответствовать содержательному дереву и точным байтам PR head.
 Не используйте синтетический merge-коммит как head. Старый --require-report сохранён.
-Конфликт Activation/Rollback с обязательным отчётом устраняется отдельно.
+С v0.4.3 Activation/Rollback совместимы с этой проверкой через контракт двух коммитов; см. [Activation](../activation/README.ru.md).
 
 ## Сбор и сохранение
 
