@@ -261,7 +261,8 @@ function computeEvaluation(state, proposalId, input, cwd) {
     if (plan.hardening) {
       const expected = { baselineReportHash: baseline.reportHash, candidateReportHash: candidate.reportHash,
         baselineOutputHash: baseline.outputHash, candidateOutputHash: candidate.outputHash, verified: pair.qa?.verified };
-      if (typeof expected.verified !== 'boolean' || JSON.stringify(pair.qa) !== JSON.stringify(expected)) {
+      if (typeof expected.verified !== 'boolean' || Object.keys(pair.qa ?? {}).length !== Object.keys(expected).length ||
+          Object.entries(expected).some(([key,value]) => pair.qa[key] !== value)) {
         throw Error('Independent QA evidence must bind exact report and output hashes');
       }
       qa = expected;

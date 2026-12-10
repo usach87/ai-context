@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { startTrial, finishTrial } from '../evaluation/integrity.mjs';
 import { openProject } from '../config.mjs';
 import { ProjectStorage } from '../storage/project-storage.mjs';
 import { LifecycleManager } from '../lifecycle/manager.mjs';
@@ -83,7 +84,7 @@ function fixture(t, reviewStatus = 'pass', shared = false) {
   const code = childGit('rev-parse', 'HEAD');
   const report = shared ? finishPreparation(preparation, baseline, childGit) : null;
   const candidateCommit = childGit('rev-parse', 'HEAD');
-  const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures' };
+  const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures', preparerRef: randomUUID() };
   return { state, cwd, git, childGit, variant, baseline, proposal, options, code, report, shared };
 }
 
@@ -114,6 +115,7 @@ function trials(f, setup = {}) {
   const { plan, runState } = preparePlan(f);
   const pairs = plan.tasks.map(task => {
     const pair = { taskId: task.id, notes: 'Independent fixture comparison' };
+    const hashes = {};
     for (const arm of ['baseline', 'candidate']) {
       const issue = task.issues[arm];
       const runId = randomUUID();
@@ -134,15 +136,21 @@ function trials(f, setup = {}) {
           aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
         }, usage, eventCount: 1,
       };
+      const trialRoot = arm === 'baseline' ? f.cwd : f.variant;
+      const context = { settings: plan.settings, environment: plan.environment };
+      report.experiment = finishTrial(trialRoot, plan, arm, context, startTrial(trialRoot, plan, arm, context));
       setup.mutate?.(report, task, arm);
       const event = { type: 'token_usage_record', payload: { usage } };
       archiveRun(runState, issue, runId, JSON.stringify(report), JSON.stringify(event) + '\n');
       pair[arm + 'RunId'] = runId;
+      hashes[arm] = { report: createHash('sha256').update(JSON.stringify(report)).digest('hex'), output: report.experiment.outputHash };
     }
+    pair.qa = { baselineReportHash: hashes.baseline.report, candidateReportHash: hashes.candidate.report,
+      baselineOutputHash: hashes.baseline.output, candidateOutputHash: hashes.candidate.output, verified: true };
     return pair;
   });
   return { plan, runState, input: { planId: plan.planId, independent: true, comparable: true,
-    candidateMatches: true, evaluatorRef: 'independent QA', pairs, conclusion: 'Observed paired comparison' } };
+    candidateMatches: true, evaluatorRef: randomUUID(), pairs, conclusion: 'Observed paired comparison' } };
 }
 
 function record(f, input) {
