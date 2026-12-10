@@ -229,7 +229,7 @@ const monitoring = value => ({ ...monitoringCore(value),
     sample: fields({ baseline: list(monitorRunRef,20), post: list(monitorRunRef,20) }),
   })(value.evidence) } : {}) });
 const monitoringPlan = value => ({ ...monitoringPlanCore(value),
-  ...(value.source ? { source: monitorSource(value.source), baselineCommit: sha(value.baselineCommit ?? value.identity?.baselineCommit),
+  ...(value.source ? { source: monitorSource(value.source), sourceAtPrepare: sha(value.sourceAtPrepare), baselineCommit: sha(value.baselineCommit ?? value.identity?.baselineCommit),
     cohort: fields({ category: short, complexity: short, model: short })(value.cohort),
     instructionHashes: fields({ baseline: hex, post: hex })(value.instructionHashes),
     minCoverage: number(value.minCoverage), rateThreshold: number(value.rateThreshold),

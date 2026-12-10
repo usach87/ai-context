@@ -153,7 +153,7 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
   if (rollback || start < merged) { throw Error('Activation is rolled back or not yet effective'); }
   const baseline = identity.baselineCommit;
   const activated = event.data.mergeCommit;
-  if (source) { readSource(cwd, config, source, { activation: activated }); }
+  const sourceAtPrepare = source ? readSource(cwd, config, source, { activation: activated }).commit : null;
   const instructionHashes = { baseline: instructionHash(cwd, baseline), post: instructionHash(cwd, activated) };
   if (!instructionHashes.baseline || !instructionHashes.post) {
     throw Error('Missing tracked instruction fingerprint');
@@ -164,7 +164,7 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
     windows: { baseline: [new Date(merged - windowDays * day).toISOString(), event.data.mergedAt],
       post: [now, new Date(start + windowDays * day).toISOString()] },
     followupDays, minIssues, minCoverage, rateThreshold: 0.1, relativeThreshold: 0.1,
-    ...(source ? { source } : {}),
+    ...(source ? { source, sourceAtPrepare } : {}),
   };
   const plan = { ...payload, planId: hash(payload) };
   writeImmutable(state, dir(state, 'plans'), activationId + '.json', plan);
@@ -224,12 +224,20 @@ function tokenEvidence(state, report) {
   return { tokens: nullableCount(usage?.total_tokens), eventsHash: hash(raw) };
 }
 
-function metricRow(report, events, tokens) {
+function metricRow(report, events, tokens, shared = false) {
   const task = normalizeTask(report.task);
   const outcome = normalizeOutcome(task, report.outcome);
   if (JSON.stringify(outcome) !== JSON.stringify(report.outcome)) { throw Error('Report outcome mismatch'); }
-  const success = outcome.verificationStatus === 'passed' && report.status === 'completed' ? 1 :
-    outcome.verificationStatus === 'failed' ? 0 : null;
+  // Shared success requires reported test/CI/user evidence, not only agent self-assessment.
+  // Explicit negative user feedback is a quality signal; merge itself is not acceptance.
+  const objective = item => ['test','ci','user'].includes(item.source);
+  const rejected = events.some(item => item.type === 'user-feedback' && item.source === 'user' &&
+    ['rejected','needs-changes'].includes(item.status));
+  const success = shared ?
+    rejected || outcome.criteria.some(item => item.status === 'failed' && objective(item)) ? 0 :
+      outcome.verificationStatus === 'passed' && report.status === 'completed' && outcome.criteria.every(objective) ? 1 : null :
+    outcome.verificationStatus === 'passed' && report.status === 'completed' ? 1 :
+      outcome.verificationStatus === 'failed' ? 0 : null;
   const ci = events.filter(event => event.type === 'ci' && event.source === 'github');
   const ciFailure = ci.some(event => event.status === 'failed') ? 1 :
     ci.some(event => event.status === 'passed') ? 0 : null;
@@ -276,7 +284,7 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
   if (asOf < time(plan.preparedAt)) { throw Error('Analysis precedes plan'); }
   const endPost = Math.min(time(plan.windows.post[1]), rollback ? time(rollback.data.mergedAt) : Infinity);
   const shared = plan.source ? sharedEvidence(cwd, readBaselineConfig(cwd, identity.baselineCommit),
-    plan.source, { activation: event.data.mergeCommit, rollback: rollback?.data.mergeCommit }) : null;
+    plan.source, { activation: event.data.mergeCommit, rollback: rollback?.data.mergeCommit, preparedCommit: plan.sourceAtPrepare }) : null;
   const { results, legacy } = shared ?? readReports(state);
   const feedback = shared?.feedback ?? readFeedback(state);
   const groups = { baseline: [], post: [] };
@@ -321,20 +329,21 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
       const events = feedback.filter(item => item.issue === report.issue && item.runId === report.runId &&
         time(item.recordedAt) >= time(report.recordedAt) && time(item.recordedAt) <= asOf &&
         (shared ? time(item.observedAt ?? item.recordedAt) >= row.start &&
-          time(item.observedAt ?? item.recordedAt) <= cutoff :
+          time(item.observedAt ?? item.recordedAt) <= cutoff &&
+          time(item.observedAt ?? item.recordedAt) <= time(item.recordedAt) :
           time(item.recordedAt) <= cutoff && (!item.observedAt || (time(item.observedAt) >= row.start && time(item.observedAt) <= cutoff))));
       let tokenObservation;
       try { tokenObservation = shared ? reportedTokens(report) : tokenEvidence(state, report); }
       catch { tokenObservation = { tokens: null, eventsHash: null }; }
       const { tokens, eventsHash } = tokenObservation;
       selected[arm].push({ issue: report.issue, runId: report.runId, reportSha256, eventsHash,
-        feedbackIds: events.map(item => item.id).sort(), metrics: metricRow(report, events, tokens) });
+        feedbackIds: events.map(item => item.id).sort(), metrics: metricRow(report, events, tokens, Boolean(shared)) });
     }
   }
   const baseline = summarize(selected.baseline);
   const post = summarize(selected.post);
   const comparisons = Object.fromEntries(metricNames.map(name => [name, comparison(plan, baseline, post, name)]));
-  const guarded = ['success', 'ciFailure', 'unresolved', 'revisions', 'interventions'].some(name => comparisons[name].status === 'DEGRADED');
+  const guarded = ['success', 'ciFailure', 'unresolved', ...(shared ? ['revisions','interventions'] : [])].some(name => comparisons[name].status === 'DEGRADED');
   // Old token-centric plans may still be inspected, but token changes are diagnostics only.
   const primary = comparisons[plan.primaryMetric === 'tokens' ? 'success' : plan.primaryMetric].status;
   const status = guarded || primary === 'DEGRADED' ? 'DEGRADED' :

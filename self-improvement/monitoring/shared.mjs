@@ -28,7 +28,7 @@ export function sourcePolicy(config) {
   }
   return { mode: 'project-git-reported', baseRef };
 }
-export function readSource(cwd, config, source, { activation, rollback } = {}) {
+export function readSource(cwd, config, source, { activation, rollback, preparedCommit } = {}) {
   if (JSON.stringify(sourcePolicy(config)) !== JSON.stringify(source)) {
     throw Error('Monitoring evidence source differs from frozen policy');
   }
@@ -36,14 +36,15 @@ export function readSource(cwd, config, source, { activation, rollback } = {}) {
   try { commit = git(cwd, 'show-ref', '--verify', '--hash', source.baseRef); }
   catch { throw Error('Monitoring base ref unavailable; fetch normal Git history first'); }
   if (!sha.test(commit) || (activation && !ancestor(cwd, activation, commit)) ||
-      (rollback && !ancestor(cwd, rollback, commit))) {
+      (rollback && !ancestor(cwd, rollback, commit)) ||
+      (preparedCommit && !ancestor(cwd, preparedCommit, commit))) {
     throw Error('Monitoring base does not contain verified activation/rollback');
   }
   const current = readBaselineConfig(cwd,commit);
   if (current.projectId !== config.projectId || !current.modules.selfImprovement ||
       JSON.stringify(sourcePolicy(current)) !== JSON.stringify(source) ||
       current.github?.repository !== config.github?.repository ||
-      current.github?.baseBranch !== config.github?.baseBranch) {
+      JSON.stringify(current.github) !== JSON.stringify(config.github)) {
     throw Error('Monitoring project or base policy changed; review separately');
   }
   return readCommittedRecords(cwd,config.projectId,commit);
@@ -56,7 +57,9 @@ export function sharedEvidence(cwd,config,source,context) {
     if (entry.kind === 'report') {
       const report = entry.record;
       // A claimed task base must actually belong to the committed observation history.
-      if (!ancestor(cwd,report.configuration?.baseCommit,commit)) { excluded.sourceAncestry++; continue; }
+      let belongs = false;
+      try { belongs = ancestor(cwd,report.configuration?.baseCommit,commit); } catch { /* missing task base is unknown exposure */ }
+      if (!belongs) { excluded.sourceAncestry++; continue; }
       results.push({ report, reportSha256: hash(json(entry)) });
     } else if (entry.kind === 'feedback') {
       const event = entry.record;
