@@ -191,6 +191,7 @@ test('proposal-linked retrospective validates local snapshot and requires export
     outcome: 'PROPOSALS', summary: 'One scoped test proposal.', proposalIds: [artifact.proposalId],
   });
   assert.throws(() => publish(f, result), /missing report, feedback or proposal/);
+  f.storage.write(prepareExport(f.project, { artifact: p.artifact }));
   f.storage.write(prepareExport(f.project, { artifact: 'learning/proposals/' + artifact.proposalId + '.json' }));
   publish(f, result); commit(f.root, 'Retrospective and proposal');
   assert.equal(check(f.project).status, 'NOT_READY');

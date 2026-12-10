@@ -328,6 +328,11 @@ export function validateRetrospectiveLinks(records) {
   }
   for (const record of retrospectives) {
     const covered = new Set(record.runRefs);
+    if (recipes.has(record.snapshotId) && !recipes.get(record.snapshotId).some(refs =>
+        refs.size === record.runRefs.length + record.feedbackRefs.length &&
+        [...record.runRefs,...record.feedbackRefs].every(ref => refs.has(ref)))) {
+      throw Error('Portable retrospective coverage does not match snapshot');
+    }
     if (record.runRefs.some(ref => !runs.has(ref)) ||
         record.feedbackRefs.some(ref => !covered.has(feedback.get(ref))) ||
         record.proposalIds.some(id => proposals.get(id) !== record.snapshotId)) {

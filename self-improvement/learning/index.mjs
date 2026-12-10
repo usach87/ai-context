@@ -295,6 +295,8 @@ export async function runCli({ root, config, store: state }) {
         const { execFileSync } = await import('node:child_process');
         const { committedEvidence } = await import('./portable.mjs');
         sourceCommit = execFileSync('git', ['rev-parse','HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+        // Retain the existing clean shared-evidence precondition, then bind the exact commit.
+        new (await import('../storage/project-storage.mjs')).ProjectStorage(project).evidence();
         // Read only committed records, never overlay unreviewed working-tree artifacts.
         shared = committedEvidence(readCommittedRecords(root, config.projectId, sourceCommit).records);
       }

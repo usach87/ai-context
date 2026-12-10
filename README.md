@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.4 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.4
+# After the v0.4.5 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.5
 npx --no-install ai-context init
 ```
 
@@ -164,3 +164,7 @@ Shared learning candidates use exactly two linear commits: one reviewed target c
 ## Evaluation Hardening (v0.4.4)
 
 Frozen content trees and runtime fingerprint, explicit trial context, start/end integrity, output hashes, independent QA binding and preselected quality/process metrics. No token savings requirement. [Guide](self-improvement/evaluation/README.md).
+
+## Portable Learning State (v0.4.5)
+
+Publish a small snapshot recipe plus a proposal in Project Storage. Restore the exact bounded snapshot and proposal in another clone using committed Git history, then independently review the current baseline. No synchronization of local stores or approval receipts. [Guide](self-improvement/learning/README.md).
