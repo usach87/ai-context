@@ -86,6 +86,8 @@ function compactReport(report, digest, feedback) {
     })),
     revisionCount: count(outcome.revisionCount), humanInterventions: count(outcome.humanInterventions),
     unresolvedFindings: count(outcome.unresolvedFindings), totalTokens: count(report.usage?.total_tokens),
+    ...(report.telemetry ? { telemetry: report.telemetry } : {}),
+    delegations: limited(array(report.delegations), item => ({ role: compact(item.role), scope: compact(item.scope), result: compact(item.result) })),
     findings: limited(report.findings, item => ({ id: compact(item.id), role: compact(item.role),
       summary: compact(item.summary) })),
     decisions: limited(report.decisions, item => ({ findingId: compact(item.findingId), status: compact(item.status),

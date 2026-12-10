@@ -539,6 +539,36 @@
           ]
         }
       }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "observed",
+            "unavailable",
+            "disabled"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "configured-off",
+            "manual-mode",
+            "trace-missing",
+            "trace-ambiguous",
+            "trace-unreadable",
+            "trace-changed",
+            "scan-limit",
+            "no-events"
+          ]
+        }
+      }
     }
   },
   "allOf": [

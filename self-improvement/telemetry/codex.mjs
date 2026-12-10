@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 const fields = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 
 export function readSessionRecords(path) {
@@ -62,4 +64,73 @@ export function usageByRole(events, sessionId) {
   const root = events.filter(event => event.payload.thread_id === sessionId);
   const children = events.filter(event => event.payload.thread_id !== sessionId);
   return { root: root.length ? sumUsage(root) : null, subagents: children.length ? sumUsage(children) : null };
+}
+
+// Optional diagnostic telemetry: never interpret an observed subset as a complete task bill.
+const maxTraceBytes = 32 * 1024 * 1024;
+const maxScanBytes = 64 * 1024 * 1024;
+const maxScanFiles = 512;
+const unavailable = reason => ({ status: 'unavailable', reason });
+export const tracePrefix = records => createHash('sha256').update(JSON.stringify(records)).digest('hex');
+
+function traceFile(path, budget) {
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink()) { throw Error('trace-unreadable'); }
+  if (stat.size > maxTraceBytes || stat.size > budget) { throw Error('scan-limit'); }
+  const raw = readFileSync(path, 'utf8');
+  const bytes = Buffer.byteLength(raw);
+  if (bytes > maxTraceBytes || bytes > budget) { throw Error('scan-limit'); }
+  return { records: raw.split('\n').filter(Boolean).map(line => JSON.parse(line)), bytes };
+}
+function classify(error) {
+  return ['trace-missing', 'trace-ambiguous', 'trace-changed', 'scan-limit', 'trace-unreadable'].includes(error.message) ?
+    error.message : 'trace-unreadable';
+}
+export function readRootTrace(sessions, sessionId) {
+  try {
+    const names = readdirSync(sessions, { recursive: true }).filter(name => name.endsWith(sessionId + '.jsonl'));
+    if (names.length !== 1) { throw Error(names.length ? 'trace-ambiguous' : 'trace-missing'); }
+    const name = names[0];
+    const { records, bytes } = traceFile(join(sessions, name), maxTraceBytes);
+    return { name, records, bytes, events: sessionEvents(records, sessionId).filter(event => event.payload?.thread_id === sessionId),
+      telemetry: { status: 'observed', reason: null } };
+  } catch (error) {
+    return { records: [], events: [], telemetry: unavailable(error.code === 'ENOENT' ? 'trace-missing' : classify(error)) };
+  }
+}
+export function collectTaskTrace(sessions, sessionId, marker, root) {
+  try {
+    if (root.telemetry.status !== 'observed') { return { allEvents: [], telemetry: root.telemetry }; }
+    if (marker.tracePrefix && (root.records.length < marker.recordCount ||
+        tracePrefix(root.records.slice(0, marker.recordCount)) !== marker.tracePrefix)) {
+      throw Error('trace-changed');
+    }
+    if (root.events.length < marker.eventCount) { throw Error('trace-changed'); }
+    const turnIds = new Set(root.events.slice(marker.eventCount).map(event => event.payload?.root_turn_id));
+    const allEvents = root.events.slice();
+    let bytes = root.bytes, count = 1;
+    if (!turnIds.size) { return { allEvents: [], telemetry: unavailable('no-events') }; }
+    // Read only traces modified near/after start; older history cannot contain newly appended responses.
+    // This is still best effort, especially with reused agents or buffered events.
+    const cutoff = Date.parse(marker.startedAt) - 2000;
+    for (const name of readdirSync(sessions, { recursive: true }).filter(name => name.endsWith('.jsonl')).sort()) {
+      if (name === root.name) { continue; }
+      const path = join(sessions, name);
+      if (lstatSync(path).mtimeMs < cutoff) { continue; }
+      if (++count > maxScanFiles) { throw Error('scan-limit'); }
+      const trace = traceFile(path, maxScanBytes - bytes);
+      bytes += trace.bytes;
+      for (const event of trace.records) {
+        if (event.type === 'token_usage_record' && turnIds.has(event.payload?.root_turn_id)) { allEvents.push(event); }
+      }
+    }
+    const candidates = allEvents.filter(event => turnIds.has(event.payload?.root_turn_id));
+    if (candidates.some(event => !event.payload?.root_turn_id || !event.payload?.thread_id || !event.payload?.response_id)) {
+      throw Error('trace-unreadable');
+    }
+    const selected = taskEvents(root.events, allEvents, marker.eventCount);
+    sumUsage(selected);
+    if (!selected.length) { return { allEvents: [], telemetry: unavailable('no-events') }; }
+    return { allEvents, telemetry: { status: 'observed', reason: null } };
+  } catch (error) { return { allEvents: [], telemetry: unavailable(classify(error)) }; }
 }
