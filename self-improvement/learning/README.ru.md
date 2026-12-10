@@ -7,7 +7,7 @@
 
 При Project Storage learning prepare или trigger prepare создаёт локальный ограниченный snapshot
 и возвращает recipeId и artifact. Рецепт содержит snapshotId, исходный Git-коммит, режим отбора
-(head или trigger), лимит и упорядоченные ссылки на доказательства. Без копирования текстов
+(head или trigger), версию пакета, лимит и упорядоченные ссылки на доказательства. Без копирования текстов
 отчётов, сырых сессий и идентификаторов участников. ID и envelope проверяются по хэшам.
 Обычный prepare читает committed HEAD, trigger prepare — настроенный committed base.
 Local-only работает по-прежнему.

@@ -243,7 +243,7 @@ function retrospective(value) {
   return { ...payload, retrospectiveId: hex(value.retrospectiveId) };
 }
 function snapshotRecipe(value) {
-  const payload = fields({ schemaVersion: choice(1), snapshotId: hex, sourceCommit: sha,
+  const payload = fields({ schemaVersion: choice(1), aiContextVersion: pattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/), snapshotId: hex, sourceCommit: sha,
     mode: choice('head','trigger'), limit: count, runRefs: list(runReference,50),
     feedbackRefs: list(feedbackReference,600) })(value);
   if (payload.limit < 1 || payload.limit > 50 || payload.runRefs.length > payload.limit ||

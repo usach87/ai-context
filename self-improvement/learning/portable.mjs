@@ -4,6 +4,7 @@ import { assess, selectedEvidence } from '../triggers/engine.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { hash, buildSnapshot, readSnapshot, normalizeProposal, writeImmutable } from './index.mjs';
+import { version } from '../version.mjs';
 import { createRecord, json } from '../storage/project-records.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
@@ -44,12 +45,12 @@ function reproduce(project, recipe, head) {
   if (snapshot.snapshotId !== recipe.snapshotId ||
       JSON.stringify(refs) !== JSON.stringify(recipe.runRefs) ||
       JSON.stringify(feedback) !== JSON.stringify(recipe.feedbackRefs)) {
-    throw Error('Portable snapshot reconstruction mismatch; use original package or create a new snapshot');
+    throw Error('Portable snapshot reconstruction mismatch; use compatible package ' + recipe.aiContextVersion + ' or create a new snapshot');
   }
   return snapshot;
 }
 export function saveRecipe(project, snapshot, sourceCommit, mode, limit) {
-  const payload = { schemaVersion: 1, snapshotId: snapshot.snapshotId, sourceCommit, mode, limit,
+  const payload = { schemaVersion: 1, aiContextVersion: version, snapshotId: snapshot.snapshotId, sourceCommit, mode, limit,
     runRefs: snapshot.runs.map(run => run.ref),
     feedbackRefs: snapshot.runs.flatMap(run => run.feedback.items.map(event => event.ref)) };
   const recipe = { ...payload, recipeId: hash(payload) };
@@ -85,7 +86,9 @@ export function portableStatus(project, id) {
       baselineCommit: record.baselineCommit ?? record.identity?.baselineCommit, verdict: record.verdict ?? null,
       ...(record.stage ? { stage: record.stage } : {}) }));
   return { proposalId: id, snapshotId: proposal.snapshotId, head: commit,
-    recipeIds: recipes.map(item => item.recipeId), localProposal, localSnapshot, observations,
+    recipeIds: recipes.map(item => item.recipeId),
+    recipes: recipes.map(({recipeId,aiContextVersion,sourceCommit,mode,limit}) => ({recipeId,aiContextVersion,sourceCommit,mode,limit})),
+    localProposal, localSnapshot, observations,
     next: !recipes.length ? 'LEGACY_NO_RECIPE' : 'RESTORE_AND_REVIEW_CURRENT_BASELINE',
     authorizationImported: false };
 }

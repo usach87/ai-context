@@ -7,7 +7,7 @@ No new service, database, daemon, model calls or automatic Git writes.
 
 When Project Storage is enabled, learning prepare or trigger prepare creates a local bounded snapshot
 and returns a recipeId and artifact. The recipe contains its snapshotId, original source commit,
-selection mode (head or trigger), limit and ordered evidence references. It contains no duplicated
+selection mode (head or trigger), producing package version, limit and ordered evidence references. It contains no duplicated
 report excerpts, raw sessions or participant identities. Its ID and Project Storage envelope are
 checksummed. Ordinary prepare reads committed HEAD; trigger prepare uses its configured committed
 base. Local-only preparation is unchanged.
