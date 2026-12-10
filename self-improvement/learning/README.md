@@ -52,4 +52,4 @@ commit). If a source commit was discarded by history rewriting or an old proposa
 use original local evidence or create a new snapshot/proposal. If selection rules change in a later
 package, reconstruction fails closed; use the original compatible version. No automatic migration,
 local archive sync or resumption of incomplete evaluations or human approvals. A snapshot recipe
-does not restore trigger preparation/record state. Monitoring integration remains separate.
+does not restore trigger preparation/record state. Monitoring reads shared evidence since v0.4.6; see [guide](../monitoring/README.md).

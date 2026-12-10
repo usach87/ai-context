@@ -207,7 +207,7 @@ const metrics = ['success', 'tokens', 'revisions', 'interventions', 'unresolved'
 const cohortSummary = fields({ issues: count, metrics: fields(Object.fromEntries(metrics.map(key =>
   [key, fields({ known: count, unknown: count, mean: nullable(number) })]))),
   confirmedRegressionIssues: count, regressionFeedbackIssues: count, observedAcceptanceIssues: count });
-const monitoring = fields({
+const monitoringCore = fields({
   schemaVersion: choice(1), resultId: hex, planId: hex, activationId: hex, asOf: timestamp,
   rolledBack: bool, windowComplete: bool, status: monitorStatus,
   recommendation: choice('ACTIVATION_ALREADY_ROLLED_BACK', 'REVIEW_AND_CONSIDER_MANUAL_ROLLBACK',
@@ -215,11 +215,25 @@ const monitoring = fields({
   baseline: cohortSummary, post: cohortSummary,
   comparisons: fields(Object.fromEntries(metrics.map(key => [key, fields({ status: monitorStatus, delta: nullable(number) })]))),
 });
-const monitoringPlan = fields({
+const monitoringPlanCore = fields({
   schemaVersion: choice(1), planId: hex, activationId: hex, proposalId: hex, aiContextVersion: packageVersion,
   primaryMetric: choice(...metrics), mergeCommit: sha, preparedAt: timestamp, followupDays: count, minIssues: count,
   windows: fields({ baseline: list(timestamp, 2), post: list(timestamp, 2) }),
 });
+const monitorSource = fields({ mode: choice('project-git-reported'),
+  baseRef: pattern(/^refs\/(?:heads|remotes)\/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/) });
+const monitorRunRef = pattern(/^run:(?:[1-9][0-9]*|task-[A-Za-z0-9][A-Za-z0-9_-]{0,79}):(?:[a-f0-9-]{36}|[a-f0-9]{64})$/);
+const monitoring = value => ({ ...monitoringCore(value),
+  ...(value.evidence ? { evidence: fields({ mode: choice('project-git-reported'), baseRef: safeText(250),
+    commit: sha, tokenProvenance: choice('project-reported'), selectionHash: hex,
+    sample: fields({ baseline: list(monitorRunRef,20), post: list(monitorRunRef,20) }),
+  })(value.evidence) } : {}) });
+const monitoringPlan = value => ({ ...monitoringPlanCore(value),
+  ...(value.source ? { source: monitorSource(value.source), sourceAtPrepare: sha(value.sourceAtPrepare), baselineCommit: sha(value.baselineCommit ?? value.identity?.baselineCommit),
+    cohort: fields({ category: short, complexity: short, model: short })(value.cohort),
+    instructionHashes: fields({ baseline: hex, post: hex })(value.instructionHashes),
+    minCoverage: number(value.minCoverage), rateThreshold: number(value.rateThreshold),
+    relativeThreshold: number(value.relativeThreshold) } : {}) });
 const sortedUnique = (fn, max) => value => {
   const items = list(fn, max)(value);
   if (new Set(items).size !== items.length || JSON.stringify(items) !== JSON.stringify(items.slice().sort())) {
@@ -323,6 +337,32 @@ export function validateRetrospectiveLinks(records) {
       const plan = plans.get(record.planId);
       if (!plan || ['proposalId','snapshotId','reviewId','baselineCommit','candidateCommit','aiContextVersion'].some(key => plan[key] !== record[key])) {
         throw Error('Portable evaluation has no matching plan');
+      }
+    }
+  }
+  const activations = new Map(), monitorPlans = new Map();
+  for (const { kind,record } of records.values()) {
+    if (kind === 'activation') activations.set(record.eventId,record);
+    if (kind === 'monitoring-plan') monitorPlans.set(record.planId,record);
+  }
+  for (const { kind,record } of records.values()) {
+    if (kind === 'monitoring-plan' && record.source) {
+      const activation = activations.get(record.activationId);
+      if (activation?.stage !== 'activated' || activation.identity.proposalId !== record.proposalId ||
+          activation.identity.baselineCommit !== record.baselineCommit) {
+        throw Error('Shared monitoring plan requires matching activation observation');
+      }
+    }
+    if (kind === 'monitoring' && record.evidence) {
+      const plan = monitorPlans.get(record.planId);
+      const { sample,mode,baseRef } = record.evidence;
+      const refs = [...sample.baseline,...sample.post];
+      if (!plan?.source || plan.activationId !== record.activationId ||
+          plan.source.mode !== mode || plan.source.baseRef !== baseRef ||
+          new Set(refs).size !== refs.length || refs.some(ref => !runs.has(ref)) ||
+          sample.baseline.length !== Math.min(20,record.baseline.issues) ||
+          sample.post.length !== Math.min(20,record.post.issues)) {
+        throw Error('Shared monitoring result requires matching plan and evidence references');
       }
     }
   }

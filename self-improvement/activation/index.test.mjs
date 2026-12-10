@@ -8,7 +8,10 @@ import { test } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from '../evaluation/integrity.mjs';
 import { openProject } from '../config.mjs';
-import { ProjectStorage } from '../storage/project-storage.mjs';
+import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
+import { prepareMonitoring, measureMonitoring, instructionHash } from '../monitoring/index.mjs';
+import { monitoringHistory } from '../monitoring/shared.mjs';
+import { digest, json } from '../storage/project-records.mjs';
 import { LifecycleManager } from '../lifecycle/manager.mjs';
 import { validateCandidate } from './candidate.mjs';
 import { createRecord } from '../storage/project-records.mjs';
@@ -401,4 +404,113 @@ test('shared validator rejects extra content, stale evidence, historical modific
   writeFileSync(join(f.variant, '.ai-context/manifest.json'), '{}\n');
   f.childGit('add', '.'); f.childGit('commit', '--amend', '-qm', 'Changed manifest');
   assert.throws(() => validate(f.childGit('rev-parse', 'HEAD')), /Evidence commit/);
+});
+
+
+test('shared monitoring measures only merged evidence, binds activation, exports history and keeps rollback manual', t => {
+  const f = evaluated(t, true);
+  decide(f); call(f, linkPr, 42); call(f, readyToMerge);
+  f.childGit('checkout', '--detach', f.baseline);
+  f.childGit('merge', '--squash', f.options.candidateCommit);
+  f.childGit('commit', '-qm', 'Approved squash');
+  const merge = f.childGit('rev-parse','HEAD');
+  merged(f); f.remote.main=merge; f.remote.pr.merge_commit_sha=merge;
+  const activation=call(f,recordActivation);
+  const day=86400000, at=Date.parse(activation.data.mergedAt), iso=x=>new Date(x).toISOString();
+  const project=openProject(f.variant), storage=new ProjectStorage(project);
+  const baselineProject=openProject(f.cwd);
+  const sourceRef='refs/remotes/origin/main';
+  const moveRef=()=>f.git('update-ref',sourceRef,f.childGit('rev-parse','HEAD'));
+  const input={category:'backend',complexity:'medium',model:'test-model',primaryMetric:'success'};
+  const now=iso(at+1000);
+  // No stale/missing base or imported observation may authorize measurement.
+  assert.throws(()=>prepareMonitoring(f.state,f.proposal.proposalId,input,f.cwd,now),/base ref unavailable/);
+  moveRef();
+  const plan=prepareMonitoring(f.state,f.proposal.proposalId,input,f.cwd,now);
+  assert.equal(plan.source.baseRef,sourceRef);assert.equal(plan.sourceAtPrepare,merge);
+  const planKey='learning/monitoring/plans/'+activation.eventId+'.json';
+  const activationKey='learning/activation/'+f.proposal.proposalId+'-'+f.baseline+'-activated.json';
+  assert.throws(()=>storage.write(prepareExport(baselineProject,{artifact:planKey})),/matching activation observation/);
+  storage.write(prepareExport(baselineProject,{artifact:activationKey}));
+  storage.write(prepareExport(baselineProject,{artifact:planKey}));
+  const measure=(days=12)=>measureMonitoring(f.state,f.proposal.proposalId,f.cwd,iso(at+days*day));
+  const task=normalizeTask({category:'backend',complexity:'medium',acceptanceCriteria:[{id:'check',description:'Fixture check'}]});
+  const entries=[];
+  for(const arm of ['baseline','post']) {
+    const base=arm==='baseline'?f.baseline:merge;
+    for(let i=0;i<5;i++){
+      const start=at+(arm==='baseline'?-10:1)*day;
+      const status=arm==='baseline'&&i===0?'failed':'passed';
+      const report={schemaVersion:2,issue:'task-'+arm+'-'+i,runId:randomUUID(),source:'interactive-session',
+        startedAt:iso(start),recordedAt:iso(start+3600000),summary:'Synthetic monitoring fixture',status:'completed',task,
+        configuration:{baseCommit:base,instructionsHash:instructionHash(f.cwd,base),model:input.model,aiContextVersion:version},
+        usage:null,usageByRole:{root:null,subagents:null},telemetry:{status:'unavailable',reason:'trace-missing'},
+        outcome:normalizeOutcome(task,{criteria:[{id:'check',status,source:'test',evidence:'Fixture observation'}],
+          revisionCount:1,humanInterventions:0,unresolvedFindings:0}),
+        delegations:[],findings:[],checks:[],decisions:[],
+        codeEvidence:{commit:base,treeHash:'b'.repeat(64)}};
+      // Deliberate absence from the originating local report archive.
+      entries.push(createRecord('fixture-project','report',report));
+    }
+  }
+  storage.write(entries);
+  assert.equal(measure().post.issues,0,'uncommitted evidence ignored');
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Shared task observations');
+  assert.equal(measure().post.issues,0,'unmerged evidence ignored');
+  moveRef();
+  assert.equal(measure(2).status,'INSUFFICIENT_DATA','followup required');
+  const improved=measure();
+  assert.equal(improved.status,'IMPROVED');
+  assert.equal(improved.baseline.issues,5);assert.equal(improved.post.issues,5);
+  assert.equal(improved.evidence.tokenProvenance,'project-reported');
+  assert.equal(improved.post.metrics.tokens.unknown,5);
+  assert.equal(improved.selected.post[0].eventsHash,null);
+  assert.equal(improved.evidence.commit,f.childGit('rev-parse','HEAD'));
+  assert.equal(measure().resultId,improved.resultId);
+  const improvedKey='learning/monitoring/results/'+improved.resultId+'.json';
+  storage.write(prepareExport(baselineProject,{artifact:improvedKey}));
+  const r=entries.find(item=>item.entry.record.issue==='task-post-0').entry;
+  // Late recorded explicit observation within actual follow-up is eligible.
+  const feedback={schemaVersion:1,issue:r.record.issue,runId:r.record.runId,type:'user-feedback',source:'user',
+    status:'needs-changes',observedAt:iso(at+2*day),recordedAt:iso(at+10*day),data:{note:'Fixture needs revision',reference:'Explicit observation'}};
+  const event=createRecord('fixture-project','feedback',{...feedback,id:digest(JSON.stringify(feedback))});
+  storage.write([event]);
+  // Unbound GitHub feedback is not counted as an exact-head CI observation.
+  const unbound={...feedback,type:'ci',source:'github',status:'failed',observedAt:null,recordedAt:iso(at+3*day),
+    data:{pr:{number:42,headSha:merge},checks:[{name:'test',result:'failed'}]}};
+  storage.write([createRecord('fixture-project','feedback',{...unbound,id:digest(JSON.stringify(unbound))})]);
+  const payload={schemaVersion:1,issue:r.record.issue,runId:r.record.runId,type:'ci',source:'github',status:'failed',
+    observedAt:null,data:{pr:{number:42,headSha:merge,repository,codeTreeHash:r.record.codeEvidence.treeHash,reportChecksum:r.checksum},
+      checks:[{name:'test',result:'failed'}]}};
+  storage.write([createRecord('fixture-project','feedback',{...payload,id:digest(JSON.stringify(payload)),recordedAt:iso(at+3*day)})]);
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Late feedback');moveRef();
+  const observed=measure();
+  assert.equal(observed.status,'STABLE');
+  assert.equal(observed.post.metrics.success.mean,0.8);
+  assert.equal(observed.post.metrics.ciFailure.known,1);
+  assert.equal(observed.excluded.unboundGithubFeedback,1);
+  assert.equal(observed.selected.post.find(x=>x.runId===r.record.runId).feedbackIds.length,2);
+  // Two historical snapshots remain readable without local gates.
+  storage.write(prepareExport(baselineProject,{artifact:'learning/monitoring/results/'+observed.resultId+'.json'}));
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Monitor result');moveRef();
+  const clone=mkdtempSync(join(tmpdir(),'shared-monitor-clone-'));
+  const cloneState=mkdtempSync(join(tmpdir(),'shared-monitor-state-'));
+  t.after(()=>{rmSync(clone,{recursive:true,force:true});rmSync(cloneState,{recursive:true,force:true});});
+  execFileSync('git',['clone','-q','--no-hardlinks','--no-checkout',f.cwd,clone]);
+  const cloneGit=(...args)=>execFileSync('git',args,{cwd:clone,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+  // Detached observation commits are fetched through the explicit fixture branch.
+  f.git('branch','monitor-observations',f.childGit('rev-parse','HEAD'));
+  cloneGit('fetch','origin','monitor-observations');
+  cloneGit('checkout','--detach','FETCH_HEAD');
+  cloneGit('update-ref',sourceRef,cloneGit('rev-parse','HEAD'));
+  const config={...project.config,storage:{...project.config.storage,local:{path:cloneState}}};
+  writeFileSync(join(clone,'ai-context.config.json'),json(config));
+  const cloneProject=openProject(clone);
+  const history=monitoringHistory(cloneProject,f.proposal.proposalId);
+  assert.equal(history.total,2);assert.equal(history.authorizationImported,false);
+  assert.equal(cloneProject.store.exists('learning/activation'),false);
+  assert.throws(()=>measureMonitoring(cloneProject.store,f.proposal.proposalId,clone),/ENOENT|clean|Verified|proposal/i);
+  // Missing activation in the selected base must not silently fall back to local reports.
+  f.git('update-ref',sourceRef,f.baseline);
+  assert.throws(()=>measure(),/does not contain verified activation/);
 });

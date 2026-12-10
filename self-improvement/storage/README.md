@@ -150,3 +150,5 @@ For new normal PRs on v0.3.0, use the [Lifecycle Manager](../lifecycle/README.md
 Version 0.4.0 also supports immutable `learning/retrospectives/retrospective-<id>.json` records. Export referenced proposals first; the validator checks the retrospective's report, feedback and proposal references. See [Trigger Engine](../triggers/README.md). These are reported analysis history, never approvals.
 
 Since v0.4.5, portable snapshot recipes reference a committed source and bounded selection. Export them before proposals. Only snapshot/proposal local caches are reconstructed via learning restore; shared reviews/evaluations/activation remain audit observations. [Portable guide](../learning/README.md).
+
+Since v0.4.6 shared monitoring reads a frozen committed-base source and exports compact plan/results with source commit and selection digest. Export activation observation before plan and plan before result. History can be read without local receipts; measurement still requires verified local activation. [Guide](../monitoring/README.md).

@@ -78,7 +78,6 @@ Stable normalized observation IDs deduplicate repeated captures across devices a
 Concurrent unmerged captures of the same observation may differ by actual recordedAt; resolve by
 retaining the first reviewed version, never overwrite merged history. There is no distributed lock.
 Trigger Engine sees only feedback merged into its configured base, so newly exported feedback
-in the next task PR is not visible to triggers until merge. Monitoring still uses local evidence
-and requires a separate integration update.
+in the next task PR is not visible to triggers until merge. Monitoring reads committed shared evidence since v0.4.6; see [guide](../monitoring/README.md).
 
 Quality and security gates are unchanged; no automatic learning, acceptance, activation or rollback.

@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.4.5; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.5
+# После создания тега v0.4.6; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.4.6
 npx --no-install ai-context init
 ```
 
@@ -167,7 +167,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 Команды: `ai-context report start|finish`, `feedback record|sync|list`,
 `learning prepare|propose`, `review prepare|record`,
 `evaluation prepare|trial-evidence|verify-output|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback`,
-`monitoring prepare|measure`. Используйте `npx --no-install ai-context`.
+`monitoring prepare|measure|history`. Используйте `npx --no-install ai-context`.
 Подключайте только нужный skill, например `learning-agent` при ретроспективе
 (полная инструкция: `npx --no-install ai-context skill learning-agent`).
 Не загружайте все инструкции в каждую сессию.
@@ -224,3 +224,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Portable Learning State (v0.4.5)
 
 В Git сохраняется компактный рецепт снимка и предложение. В другом клоне восстанавливаем точный снимок и предложение из истории Git, затем выполняем новое независимое ревью актуального baseline. Без синхронизации локальных хранилищ и разрешений на активацию. [Руководство](self-improvement/learning/README.ru.md).
+
+## Monitoring Integration (v0.4.6)
+
+Оценка качества будущих задач по отчётам и feedback из общей базовой ветки после локально проверенной активации. Очищенные результаты доступны в любом клоне без переноса разрешений. [Руководство](self-improvement/monitoring/README.ru.md).
