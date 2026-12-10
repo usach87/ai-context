@@ -13,6 +13,7 @@ import { version } from '../version.mjs';
 import { hash } from '../learning/index.mjs';
 import { repositoryBaseline } from '../review/index.mjs';
 import { taskInput } from '../evaluation/index.mjs';
+import { startTrial, finishTrial } from '../evaluation/integrity.mjs';
 
 export function validateDetails(details) {
   if (!details || typeof details !== 'object' || Array.isArray(details)) {
@@ -54,7 +55,7 @@ export function validateDetails(details) {
 }
 
 export function finishTask({ state, issue, sessionId, events, allEvents = events,
-  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey, telemetry, codeEvidence }) {
+  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey, telemetry, codeEvidence, experiment }) {
   taskKey(issue);
   const store = asStorage(state);
   const markerPath = `issue-${issue}-active.json`;
@@ -85,6 +86,7 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     commands: details.commands ?? [], paths: details.paths ?? [], actions,
     ...(telemetry ? { telemetry } : {}),
     ...(codeEvidence ? { codeEvidence } : {}),
+    ...(experiment ? { experiment } : {}),
   };
   let eventsText = selected.map(event => JSON.stringify(event)).join('\n') +
     (selected.length ? '\n' : '');
@@ -195,6 +197,7 @@ export function executeReport({ root, config, store: state }, options) {
       }
       const task = normalizeTask(options.task ?? {});
       const configuration = captureConfiguration(root);
+      let experimentStart;
       if (plan) {
         const plans = 'learning/evaluations/plans';
         const candidates = projectStore.exists(plans) ? projectStore.list(plans).filter(name => name.endsWith('.json'))
@@ -209,11 +212,13 @@ export function executeReport({ root, config, store: state }, options) {
             JSON.stringify(task) !== JSON.stringify(taskInput(candidates[0], slot.item))) {
           throw Error('Evaluation slot, clean checkout, task criteria or package version mismatch');
         }
+        if (payload.hardening) { experimentStart = startTrial(root, candidates[0], slot.arm, options.trialContext); }
       } else if (task.category?.startsWith('evaluation:')) {
         throw Error('Evaluation tasks require --evaluation-plan');
       }
       const marker = { issue, sessionId, source, runId: expectedRunId ?? newRunId(), task, configuration, evaluationPlan: plan ?? null,
         ...(expectedRunId ? { managed: true } : {}),
+        ...(experimentStart ? { experimentStart } : {}),
         startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length,
         telemetry: disabled ? { status: 'disabled', reason: 'configured-off' } : rootTrace.telemetry,
         ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: tracePrefix(records) } : {}) };
@@ -221,6 +226,18 @@ export function executeReport({ root, config, store: state }, options) {
       return marker;
     } else {
       const marker = JSON.parse(state.read(markerPath));
+      if ((marker.evaluationPlan ?? null) !== (plan ?? null)) { throw Error('Evaluation plan changed'); }
+      let experiment;
+      if (plan) {
+        const paths = 'learning/evaluations/plans';
+        const matches = projectStore.list(paths).map(name => JSON.parse(projectStore.read(paths + '/' + name))).filter(item => item.planId === plan);
+        if (matches.length !== 1) { throw Error('Evaluation plan not found or ambiguous'); }
+        const { planId, ...payload } = matches[0];
+        if (hash(payload) !== planId || payload.aiContextVersion !== version) { throw Error('Invalid frozen evaluation plan'); }
+        const slot = payload.tasks.flatMap(item => ['baseline','candidate'].map(arm => ({ item, arm }))).find(({ item, arm }) => item.issues[arm] === issue);
+        if (!slot) { throw Error('Evaluation slot mismatch'); }
+        if (payload.hardening) { experiment = finishTrial(root, matches[0], slot.arm, options.trialContext, marker.experimentStart); }
+      }
       // A missing start boundary cannot be reconstructed later. Preserve quality evidence
       // and leave tokens unknown instead of blocking the task or counting earlier work.
       const capture = disabled ? { allEvents: [], telemetry: { status: 'disabled', reason: 'configured-off' } } :
@@ -237,7 +254,7 @@ export function executeReport({ root, config, store: state }, options) {
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? toolActions(records, marker.recordCount) : [],
         model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? modelFromRecords(records.slice(marker.recordCount)) : null,
-        status: options.status ?? 'completed', source, pendingKey,
+        status: options.status ?? 'completed', source, pendingKey, experiment,
         codeEvidence: !plan && config.storage.project?.enabled ? captureCodeEvidence(root) : null });
     }
 }
@@ -247,6 +264,7 @@ export function runCli(project) {
     const issue = cliTaskKey(value('issue'), value('task-id'));
     const result = project.store.withLock('reporting.lock', () => executeReport(project, {
       action, issue, mode: value('mode'), plan: value('evaluation-plan'),
+      trialContext: value('trial-context') ? JSON.parse(readFileSync(value('trial-context'), 'utf8')) : undefined,
       task: value('task') ? JSON.parse(readFileSync(value('task'), 'utf8')) : undefined,
       summary: value('summary'), details: value('details') ? JSON.parse(readFileSync(value('details'), 'utf8')) : undefined,
       status: value('status'),

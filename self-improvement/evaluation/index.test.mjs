@@ -1,11 +1,14 @@
 import { version } from '../version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { startTrial, finishTrial } from './integrity.mjs';
+import { executeReport } from '../reporting/index.mjs';
+import { openProject } from '../config.mjs';
 import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
@@ -70,7 +73,7 @@ function fixture(t, reviewStatus = 'pass') {
   childGit('add', '.');
   childGit('commit', '-qm', 'candidate');
   const candidateCommit = childGit('rev-parse', 'HEAD');
-  const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures' };
+  const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures', preparerRef: randomUUID() };
   return { state, cwd, git, childGit, variant, baseline, proposal, options };
 }
 
@@ -82,6 +85,7 @@ function trials(f, setup = {}) {
   const { plan, runState } = preparePlan(f);
   const pairs = plan.tasks.map(task => {
     const pair = { taskId: task.id, notes: 'Independent fixture comparison' };
+    const hashes = {};
     for (const arm of ['baseline', 'candidate']) {
       const issue = task.issues[arm];
       const runId = randomUUID();
@@ -102,15 +106,21 @@ function trials(f, setup = {}) {
           aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
         }, usage, eventCount: usage ? 1 : 0,
       };
+      const trialRoot = arm === 'baseline' ? f.cwd : f.variant;
+      const context = { settings: plan.settings, environment: plan.environment };
+      report.experiment = finishTrial(trialRoot, plan, arm, context, startTrial(trialRoot, plan, arm, context));
       setup.mutate?.(report, task, arm);
       const event = { type: 'token_usage_record', payload: { usage } };
       archiveRun(runState, issue, runId, JSON.stringify(report), usage ? JSON.stringify(event) + '\n' : '');
       pair[arm + 'RunId'] = runId;
+      hashes[arm] = { report: createHash('sha256').update(JSON.stringify(report)).digest('hex'), output: report.experiment.outputHash };
     }
+    pair.qa = { baselineReportHash: hashes.baseline.report, candidateReportHash: hashes.candidate.report,
+      baselineOutputHash: hashes.baseline.output, candidateOutputHash: hashes.candidate.output, verified: true };
     return pair;
   });
   return { plan, runState, input: { planId: plan.planId, independent: true, comparable: true,
-    candidateMatches: true, evaluatorRef: 'independent QA', pairs, conclusion: 'Observed paired comparison' } };
+    candidateMatches: true, evaluatorRef: randomUUID(), pairs, conclusion: 'Observed paired comparison' } };
 }
 
 function record(f, input) {
@@ -225,4 +235,108 @@ test('verified improvement does not depend on saving or observing tokens', t => 
     assert.equal(artifact.verdict, 'PASS_FOR_APPROVAL');
     assert.equal(artifact.rows[0].candidate.totalTokens, candidate);
   }
+});
+
+
+test('verified process improvement may pass when all quality criteria already pass', t => {
+  const f = fixture(t);
+  f.options.metric = 'revisionCount';
+  f.options.minDelta = 2;
+  const { input } = trials(f, { status: () => 'passed', mutate: (r, task, arm) => {
+    r.outcome.revisionCount = task.kind === 'target' ? (arm === 'baseline' ? 3 : 1) : 1;
+    r.outcome.unresolvedFindings = 0; r.outcome.humanInterventions = 0;
+  } });
+  const { artifact } = record(f, input);
+  assert.equal(artifact.verdict, 'PASS_FOR_APPROVAL');
+  assert.equal(artifact.improved, 2);
+  assert.equal(artifact.qualityPolicy.metric, 'revisionCount');
+  assert.deepEqual(readEvaluation(f.state, f.proposal.proposalId, f.cwd), artifact);
+});
+
+test('selected process metric requires known paired counts, frozen improvement threshold and no known regression', t => {
+  for (const scenario of ['missing','below-threshold','control-regression','secondary-regression']) {
+    const f = fixture(t);
+    f.options.metric = 'revisionCount'; f.options.minDelta = 2;
+    const { input } = trials(f, { status: () => 'passed', mutate: (r, task, arm) => {
+      r.outcome.revisionCount = task.kind === 'target' ? (arm === 'baseline' ? 3 : 1) : 1;
+      r.outcome.unresolvedFindings = 0;
+      if (scenario === 'missing' && arm === 'candidate') r.outcome.revisionCount = null;
+      if (scenario === 'below-threshold' && task.kind === 'target' && arm === 'candidate') r.outcome.revisionCount = 2;
+      if (scenario === 'control-regression' && task.kind === 'control' && arm === 'candidate') r.outcome.revisionCount = 2;
+      if (scenario === 'secondary-regression' && arm === 'candidate') r.outcome.unresolvedFindings = 1;
+    } });
+    assert.equal(record(f, input).artifact.verdict, scenario.endsWith('regression') ? 'FAILED' : 'INCONCLUSIVE');
+  }
+});
+
+test('QA binds reports and outputs; same participant and unverified evidence cannot approve', t => {
+  const f = fixture(t);
+  const { plan, input } = trials(f);
+  assert.throws(() => record(f, { ...input, evaluatorRef: plan.hardening.preparerRef }), /Independent QA/);
+  assert.throws(() => record(f, { ...input, evaluatorRef: 'anonymous' }), /Independent QA/);
+  const wrong = structuredClone(input);
+  wrong.pairs[0].qa.candidateOutputHash = '0'.repeat(64);
+  assert.throws(() => record(f, wrong), /bind exact report and output/);
+  const unverified = structuredClone(input);
+  unverified.pairs[0].qa.verified = false;
+  assert.equal(record(f, unverified).artifact.verdict, 'INCONCLUSIVE');
+});
+
+test('trial finish binds unchanged HEAD and declared context, rejects protected output and staging', t => {
+  const f = fixture(t);
+  const { plan } = preparePlan(f);
+  const context = { settings: plan.settings, environment: plan.environment };
+  const start = startTrial(f.variant, plan, 'candidate', context);
+  assert.throws(() => finishTrial(f.variant, plan, 'candidate', { ...context, settings: 'changed' }, start), /context declarations/);
+  writeFileSync(join(f.variant, 'result.txt'), 'actual trial output');
+  const result = finishTrial(f.variant, plan, 'candidate', context, start);
+  assert.equal(result.changedFiles, 1);
+  writeFileSync(join(f.variant, 'result.txt'), 'different result');
+  assert.notEqual(finishTrial(f.variant, plan, 'candidate', context, start).outputHash, result.outputHash);
+  f.childGit('add', 'result.txt');
+  assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /unstaged/);
+  f.childGit('reset', 'HEAD', 'result.txt');
+  writeFileSync(join(f.variant, 'AGENTS.md'), 'changed instructions');
+  assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /protected/);
+  f.childGit('restore', 'AGENTS.md');
+  f.childGit('add', 'result.txt'); f.childGit('commit', '-qm', 'unexpected trial commit');
+  assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /HEAD/);
+});
+
+test('agent-only claim is not sufficient criterion evidence', t => {
+  const f = fixture(t);
+  const { input } = trials(f, { mutate: r => { r.outcome.criteria[0].source = 'agent'; } });
+  assert.equal(record(f, input).artifact.verdict, 'INCONCLUSIVE');
+});
+
+
+test('report start/finish records trial integrity with a synthetic session trace and real Git output', t => {
+  const f = fixture(t);
+  const { plan } = preparePlan(f);
+  const project = openProject(f.variant);
+  const sessions = mkdtempSync(join(tmpdir(), 'eval-trace-'));
+  t.after(() => rmSync(sessions, { recursive: true, force: true }));
+  project.config.telemetry = { enabled: false, codex: { sessionsPath: sessions } };
+  const previous = process.env.CODEX_SESSION_ID, sessionId = randomUUID();
+  process.env.CODEX_SESSION_ID = sessionId;
+  t.after(() => { if (previous === undefined) delete process.env.CODEX_SESSION_ID; else process.env.CODEX_SESSION_ID = previous; });
+  const trace = join(sessions, 'rollout-' + sessionId + '.jsonl');
+  writeFileSync(trace, JSON.stringify({ type: 'session_meta', payload: { id: sessionId } }) + '\n');
+  const task = plan.tasks[0], issue = task.issues.candidate;
+  const context = { settings: plan.settings, environment: plan.environment };
+  assert.throws(() => executeReport(project, { action: 'start', issue, plan: plan.planId, task: taskInput(plan, task) }), /context declarations/);
+  executeReport(project, { action: 'start', issue, plan: plan.planId, task: taskInput(plan, task), trialContext: context });
+  appendFileSync(trace, JSON.stringify({ type: 'turn_context', payload: { model: plan.model } }) + '\n');
+  writeFileSync(join(f.variant, 'trial.txt'), 'preserved output');
+  const options = { action: 'finish', issue, plan: plan.planId, trialContext: context, summary: 'Synthetic trial fixture',
+    details: { outcome: { criteria: task.criteria.map(({id}) => ({ id, status: 'passed', source: 'test', evidence: 'Fixture passed' })) } } };
+  writeFileSync(join(f.variant, 'AGENTS.md'), 'invalid change');
+  assert.throws(() => executeReport(project, options), /protected/);
+  f.childGit('restore', 'AGENTS.md');
+  const report = executeReport(project, options);
+  assert.equal(report.experiment.changedFiles, 1);
+  assert.equal(report.experiment.endCommit, plan.candidateCommit);
+  assert.equal(report.configuration.model, plan.model);
+  assert.equal(report.usage, null);
+  assert.equal(report.telemetry.status, 'disabled');
 });

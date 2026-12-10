@@ -252,17 +252,20 @@ test('export all learning stages as sanitized historical records, not gate state
   const plan = local('learning/evaluations/plans', pid + '-' + base, 'planId', { schemaVersion: 1,
     proposalId: pid, reviewId, snapshotId: a, aiContextVersion: version, baselineCommit: base, candidateCommit: candidate,
     targetPath: 'tests/cache.test.mjs', model: 'fixture-model', settings: 'RAW_MODEL_SETTINGS', environment: 'RAW_ENVIRONMENT',
-    createdAt: now, tasks: [{ id: 'target-1', kind: 'target', prompt: 'RAW_TRIAL_PROMPT',
+    createdAt: now, hardening: { metric: 'revisionCount', minDelta: 1, runtimeHash: a,
+      treeHashes: { baseline: a, candidate: a }, contextFiles: ['AGENTS.md'], preparerRef: 'RAW_PREPARER', reviewerRef: 'RAW_REVIEWER' },
+    tasks: [{ id: 'target-1', kind: 'target', prompt: 'RAW_TRIAL_PROMPT',
       criteria: [{ id: 'objective', description: 'One request' }], issues: { baseline: 1, candidate: 2 } }] });
   const planId = JSON.parse(project.store.read(plan)).planId;
   const trial = { issue: 1, runId, status: 'completed', totalTokens: 10, sessionId: 'RAW_SESSION',
+    quality: { revisionCount: 1, humanInterventions: null, unresolvedFindings: 0 }, outputHash: a, changedFiles: 1,
     criteria: [{ id: 'objective', status: 'passed', source: 'test', evidence: 'Test passed' }] };
   const evaluation = local('learning/evaluations/results', pid + '-' + base, 'evaluationId', { schemaVersion: 1,
     proposalId: pid, reviewId, snapshotId: a, planId, aiContextVersion: version,
     baselineCommit: base, candidateCommit: candidate, independent: true, comparable: true, candidateMatches: true,
     evaluatorRef: 'RAW_EVALUATOR_REF', rows: [{ taskId: 'target-1', kind: 'target', baseline: trial,
       candidate: { ...trial, issue: 2, runId: secondId }, notes: 'Independent test observation' }],
-    conclusion: 'Fixture passed', improved: 1, regression: false, incomplete: false, verdict: 'PASS_FOR_APPROVAL' });
+    conclusion: 'Fixture passed', qualityPolicy: { metric: 'revisionCount', minDelta: 1 }, improved: 1, regression: false, incomplete: false, verdict: 'PASS_FOR_APPROVAL' });
   const activation = local('learning/activation', pid + '-' + base + '-activated', 'eventId', {
     schemaVersion: 1, identity: { proposalId: pid, baselineCommit: base }, stage: 'activated',
     data: { prEventId: 'RAW_RECEIPT', mergedAt: now } });
