@@ -28,6 +28,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const tarball = join(dir, packed.filename);
   assert.ok(packed.files.some(file => file.path === 'bin/ai-context.mjs'));
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.md'));
+  assert.ok(packed.files.some(file => file.path === 'self-improvement/README.ru.md'));
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
     'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md',
     'self-improvement/lifecycle/manager.mjs', 'self-improvement/lifecycle/index.mjs', 'self-improvement/lifecycle/README.ru.md',

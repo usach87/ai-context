@@ -24,6 +24,7 @@
     "bin",
     "self-improvement/*.mjs",
     "self-improvement/README.md",
+    "self-improvement/README.ru.md",
     "self-improvement/skills/*/SKILL.md",
     "self-improvement/evaluation/index.mjs",
     "self-improvement/evaluation/controls.json",

@@ -1,4 +1,6 @@
-# Self-Improvement Layer v0.3.0
+# Self-Improvement Layer
+
+English | [Русский](README.ru.md)
 
 A local-first controlled learning toolkit, not an LLM runtime, autonomous trainer or backend.
 Agents perform semantic analysis in separate contexts; the toolkit records evidence, builds bounded
@@ -11,7 +13,7 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.6 Git tag exists (not an npm Registry publication):
+# Once the v0.4.7 Git tag exists (not an npm Registry publication):
 npm install -D github:usach87/ai-context#v0.4.7
 npx --no-install ai-context init
 ```
@@ -233,7 +235,7 @@ npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --m
 The frozen plan contains model, settings/environment, package version, exact commits,
 instruction hashes, target tasks and baseline-owned controls, criteria and numeric trial slots.
 Since v0.4.4 it also freezes content-tree fingerprints, observable runtime, declared context, participant
-references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md).
+references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md) ([RU](evaluation/README.ru.md)).
 For each task, execute two separate fresh Codex sessions, one on the exact baseline and one
 on the exact candidate, identical settings/permissions and criteria, no cross-arm context.
 Use the **trusted baseline CLI by absolute path**, working in the trial worktree.
@@ -288,7 +290,7 @@ not authenticated human identity or branch protection; configure branch protecti
 
 Rollback requires prepare-rollback, preview-rollback, human approve-rollback, a separate PR,
 ready-rollback before manual merge, and rollback after fetching. Use the exact final rollback SHA.
-See [Activation / Rollback](activation/README.md). Never overwrite subsequent changes. Use `history` for receipts.
+See [Activation / Rollback](activation/README.md) ([RU](activation/README.ru.md)). Never overwrite subsequent changes. Use `history` for receipts.
 
 ## 7. Monitoring
 
@@ -328,14 +330,15 @@ task- prefixed keys in the legacy issue field and explicit taskId/githubIssue fi
 Old report v2 without version remains readable by snapshots (version unknown); old v1 is
 excluded. Evaluation plans and activation artifacts from before this package are not imported
 or guaranteed compatible. Use a private offline copy of existing evidence if migration is
-needed. Never commit reports, traces, journals, snapshots, proposals, evaluation evidence or receipts.
-Only the root project config, neutral controls and skill loaders belong in source control.
+needed. Never commit the raw local archive: reports, traces, journals, snapshots, proposals, evaluation evidence or receipts.
+Commit only project configuration, neutral controls, skill loaders and explicitly reviewed sanitized
+Project Storage records when that feature is enabled.
 
 LocalStorage uses per-project keys and atomic write-once artifacts (idempotent if identical),
 append-only journals and exclusive locks. File modes are private on POSIX. The trusted interface is synchronous and local-only. Optional Git-native Project Storage uses a separate
 append-only, strictly allowlisted semantic record format in .ai-context/. It has no network
 transport and does not replace local evidence or import approval/activation receipts.
-See [Project Storage](storage/README.md)
+See [Project Storage](storage/README.md) ([RU](storage/README.ru.md))
 for explicit opt-in, per-PR export, validation, build exclusions and security limits.
 
 ## Upgrade / security / limits
@@ -358,11 +361,11 @@ trace formats. If evidence, access or independent QA is unavailable, abstain.
 
 ## Task Lifecycle Manager (v0.3.0)
 
-For normal tasks use the [Lifecycle Manager](lifecycle/README.md) via the updated task-reporting skill. It wraps the existing reporting and storage operations with per-run state, exact preview confirmation, checkout isolation and explicit recovery. The low-level commands documented above remain available for standalone operations and evaluation trials; do not mix low-level reporting and managed reporting for the same run. No automatic learning or hooks.
+For normal tasks use the [Lifecycle Manager](lifecycle/README.md) ([RU](lifecycle/README.ru.md)) via the updated task-reporting skill. It wraps the existing reporting and storage operations with per-run state, exact preview confirmation, checkout isolation and explicit recovery. The low-level commands documented above remain available for standalone operations and evaluation trials; do not mix low-level reporting and managed reporting for the same run. No automatic learning or hooks.
 
 ## Trigger Engine (v0.4.0)
 
-See the [Trigger Engine guide](triggers/README.md) for opt-in policy, read-only base checks, explicit preparation/recording and Git-native retrospective history. Recommendations do not invoke Learning Agent or authorize improvements.
+See the [Trigger Engine guide](triggers/README.md) ([RU](triggers/README.ru.md)) for opt-in policy, read-only base checks, explicit preparation/recording and Git-native retrospective history. Recommendations do not invoke Learning Agent or authorize improvements.
 
 ## Quality-first policy (v0.4.1)
 
@@ -403,3 +406,18 @@ Shared projects measure committed reports/feedback on the configured merged base
 ## Full E2E (v0.4.7)
 
 `npm run test:e2e` tests the complete integration workflow in disposable repositories. The test trigger threshold is two; monitoring samples are synthetic and retain production minimums. Git operations are real; sessions, review/approval and GitHub responses are fixtures, not proof of live agent improvement. No consumer files or remote PRs are modified by the test.
+
+## Detailed guides
+
+| Module | English | Russian |
+|---|---|---|
+| Project Storage | [EN](storage/README.md) | [RU](storage/README.ru.md) |
+| Lifecycle Manager | [EN](lifecycle/README.md) | [RU](lifecycle/README.ru.md) |
+| Trigger Engine | [EN](triggers/README.md) | [RU](triggers/README.ru.md) |
+| Feedback Lifecycle | [EN](feedback/README.md) | [RU](feedback/README.ru.md) |
+| Evaluation | [EN](evaluation/README.md) | [RU](evaluation/README.ru.md) |
+| Activation / Rollback | [EN](activation/README.md) | [RU](activation/README.ru.md) |
+| Portable Learning State | [EN](learning/README.md) | [RU](learning/README.ru.md) |
+| Monitoring | [EN](monitoring/README.md) | [RU](monitoring/README.ru.md) |
+
+[Project README](../README.md) · [Русский обзор](README.ru.md)
