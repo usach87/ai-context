@@ -29,3 +29,7 @@ activation history. The implementation is a local observational comparison, not 
 Persist only local immutable plans/results; do not commit private reports or feedback.
 Observational changes can reflect task mix, execution environment, model settings and other
 code changes, not necessarily the activated proposal.
+
+Choose the primary metric from success, revisions, interventions or unresolved (default: success).
+Tokens are secondary diagnostics only: savings alone are not improvement and increased or missing
+usage alone is not degradation. Confirmed regressions and quality guardrails take precedence.

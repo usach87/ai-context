@@ -12,7 +12,10 @@ or automatic learning are required. Follow the normal project developer, review 
    explicitly linked Issue). Prepare a small sanitized task JSON at a unique per-task temporary
    path outside Git with category, complexity and measurable acceptance criteria.
    Run `npx --no-install ai-context task start --task-id=ID --task=/tmp/task.json`.
-   Use `--mode=manual` at start if no compatible live Codex trace exists. The returned runId
+   Task start defaults to auto mode (manual if there is no recognized Codex session). Token capture is
+   best-effort diagnostics, not a task success criterion. Use explicit manual mode if appropriate.
+   A missing or invalid trace leaves usage unknown; continue collecting real outcome evidence.
+   The returned runId
    is the only identifier needed for subsequent task commands. Do not invent telemetry.
    Run `npx --no-install ai-context trigger check` once at task start. DISABLED or NOT_READY needs
    no further action. For READY, report the recommendationId and reasons to the owner; do not

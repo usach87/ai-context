@@ -50,6 +50,9 @@ export function validateConfig(config) {
   if (config.evaluation && !safeRelative(config.evaluation.controlsPath)) {
     throw Error('evaluation.controlsPath must be a safe project-relative file');
   }
+  if (config.telemetry?.enabled !== undefined && typeof config.telemetry.enabled !== 'boolean') {
+    throw Error('Invalid telemetry.enabled');
+  }
   if (config.telemetry?.codex && typeof config.telemetry.codex.sessionsPath !== 'string') {
     throw Error('Invalid telemetry.codex.sessionsPath');
   }

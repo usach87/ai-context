@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.0 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.0
+# Once the v0.4.1 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.1
 npx --no-install ai-context init
 ```
 
@@ -113,8 +113,9 @@ npx --no-install ai-context report finish --task-id=fix-example --summary="Fixed
 ```
 
 Use exactly one of --task-id=ID (letters/digits, hyphen/underscore, up to 80 chars) or --issue=N
-for an explicitly linked GitHub Issue. Without an available compatible Codex trace, use the
-explicit `--mode=manual` on BOTH start and finish (no fabricated metrics; null session/tokens).
+for an explicitly linked GitHub Issue. Without a recognized Codex session ID, use the
+explicit `--mode=manual` on BOTH low-level report start and finish (no fabricated metrics; null session/tokens).
+The managed `task start` automatically selects the mode unless explicitly specified.
 Use the same ID and package version for both boundaries. Example details:
 
 ```json
@@ -138,7 +139,7 @@ Only state verified evidence; unknown counts are null. A task may be completed b
 The Codex adapter uses CODEX_SESSION_ID (or CODEX_THREAD_ID) and configured JSONL sessions directory
 with token_usage_record events, links responses by root turn, deduplicates thread/response IDs
 and stores only token fields/identity metadata. Tool actions omit arguments. Missing traces or
-incompatible formats are errors, never inferred usage. Root and subagent totals are nullable;
+incompatible formats leave usage unknown without blocking ordinary quality reports. Root and subagent totals are nullable;
 no observed child event is not proof of no child work. When a task begins mid-turn, child events
 from before start within that same root turn cannot always be distinguished; start at a distinct
 task boundary. Do not launch an unrelated Codex run to reconstruct token data.
@@ -294,7 +295,8 @@ npx --no-install ai-context monitoring prepare --proposal=ID --category=maintena
 npx --no-install ai-context monitoring measure --proposal=ID
 ```
 
-Metrics: success, tokens, revisions, interventions, unresolved; CI failure is a guardrail.
+Primary metrics: success (default), revisions, interventions, unresolved; CI failure is a guardrail.
+Token usage is optional secondary diagnostics and never determines the overall verdict.
 Fixed 30-day windows, seven-day feedback follow-up, >=5 comparable tasks per arm and >=80%
 known coverage. Git ancestry/instructions and ai-context version must match; first eligible
 task selection avoids cherry-picking retries. Distinguish unknown from success. Early results
@@ -356,3 +358,27 @@ For normal tasks use the [Lifecycle Manager](lifecycle/README.md) via the update
 ## Trigger Engine (v0.4.0)
 
 See the [Trigger Engine guide](triggers/README.md) for opt-in policy, read-only base checks, explicit preparation/recording and Git-native retrospective history. Recommendations do not invoke Learning Agent or authorize improvements.
+
+## Quality-first policy (v0.4.1)
+
+The purpose of learning is useful, evidence-backed improvements to future task outcomes,
+including correctness, reliability, verification, fewer revisions/interventions and fewer unresolved
+findings. Token savings are a possible secondary benefit, not the optimization objective. A justified
+proposal and independently verified improvement do not require a reduction in tokens.
+
+`task start` defaults to auto mode: a recognized session selects codex; otherwise manual.
+`--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
+ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
+Optional `telemetry.enabled: false` disables token collection. Session identity remains required for an
+explicit Codex run; independent evaluation still needs comparable, actual sessions and model evidence.
+Explicit evaluation trials may read the root trace for model identity even with token capture disabled.
+Do not start extra sessions solely to obtain token counts.
+
+New reports optionally contain `telemetry: {status, reason}`. `observed` means compatible records
+were captured before finish, not full cost or complete child coverage. `unavailable` and `disabled`
+carry fixed reason codes and null usage. Old v2 artifacts without this field remain valid and immutable.
+Root trace reads are limited to 32 MiB per file, 64 MiB and 512 candidate files per finish scan;
+recently modified traces only. These limits, concurrent appends and reused agents can affect coverage.
+Missing/corrupt token archives do not block quality monitoring. New monitoring plans default to success;
+revisions, interventions and unresolved findings can be primary instead. Token comparisons are diagnostic
+only. Existing token-primary plans are interpreted using success for the overall verdict.

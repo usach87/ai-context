@@ -56,7 +56,7 @@ finish without rereading the Codex trace. It returns the next explicit action, n
 exports or validates automatically. If start failed before the marker, retry start
 through resume before executing work; the actual telemetry boundary is the new marker,
 not the earlier intent timestamp. If no frozen finish exists, finishing a Codex run
-requires its original session and compatible trace; a different session cannot be counted
+requires its original session identity, not readable token records; a different session cannot be counted
 as the original. Abandon by explicit owner decision leaves an audit reason but no report,
 then start a separate run. Do not fabricate missing metrics or claim a task completed.
 Manual runs never infer tokens.
@@ -90,3 +90,5 @@ continue through their original evaluation workflow. The package does not automa
 load historical context, start a learning cycle, apply proposals, or alter AGENTS.md
 during tasks. Feedback/learning/review/evaluation/activation/monitoring retain their
 existing commands and independent gates.
+
+Since v0.4.1 task start defaults to auto (manual without a recognized Codex session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.

@@ -92,19 +92,19 @@ function trials(f, setup = {}) {
           (task.kind === 'target' && arm === 'baseline' && id === 'objective' ? 'failed' : 'passed'),
         source: 'test', evidence: 'Fixture check result',
       }));
-      const total = arm === 'baseline' ? 100 : 90;
-      const usage = { input_tokens: total - 10, cached_input_tokens: 0, output_tokens: 10,
+      const total = setup.total ? setup.total(arm) : arm === 'baseline' ? 100 : 90;
+      const usage = total === null ? null : { input_tokens: total - 10, cached_input_tokens: 0, output_tokens: 10,
         reasoning_output_tokens: 0, total_tokens: total };
       const report = {
         schemaVersion: 2, source: 'interactive-session', issue, runId, sessionId,
         startedAt: plan.createdAt, recordedAt: plan.createdAt, task: taskData, status: 'completed',
         outcome: normalizeOutcome(taskData, { criteria }), configuration: {
           aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
-        }, usage, eventCount: 1,
+        }, usage, eventCount: usage ? 1 : 0,
       };
       setup.mutate?.(report, task, arm);
       const event = { type: 'token_usage_record', payload: { usage } };
-      archiveRun(runState, issue, runId, JSON.stringify(report), JSON.stringify(event) + '\n');
+      archiveRun(runState, issue, runId, JSON.stringify(report), usage ? JSON.stringify(event) + '\n' : '');
       pair[arm + 'RunId'] = runId;
     }
     return pair;
@@ -215,4 +215,14 @@ test('tampered plans and stale baseline commits cannot be evaluated', t => {
   f.git('add', '.');
   f.git('commit', '-qm', 'change baseline');
   assert.throws(() => record(f, input));
+});
+
+test('verified improvement does not depend on saving or observing tokens', t => {
+  for (const candidate of [100, 180, null]) {
+    const f = fixture(t);
+    const { input } = trials(f, { total: arm => arm === 'baseline' ? 100 : candidate });
+    const { artifact } = record(f, input);
+    assert.equal(artifact.verdict, 'PASS_FOR_APPROVAL');
+    assert.equal(artifact.rows[0].candidate.totalTokens, candidate);
+  }
 });

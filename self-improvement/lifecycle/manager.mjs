@@ -110,12 +110,14 @@ export class LifecycleManager {
       startedAt: run.startedAt ?? null, updatedAt: run.updatedAt,
       executionStatus: run.executionStatus ?? null, verificationStatus: run.verificationStatus ?? null,
       previewId: run.previewId ?? null, validationBase: run.validationBase ?? null,
+      ...(run.telemetry ? { telemetry: run.telemetry } : {}),
       ...(run.abandonedReason ? { abandonedReason: run.abandonedReason } : {}) };
   }
-  start({ issue, mode = 'codex', task = {} }) {
+  start({ issue, mode = 'auto', task = {} }) {
     return this.lock(() => {
       taskKey(issue);
-      if (!['manual', 'codex'].includes(mode)) { throw Error('Invalid task mode'); }
+      if (!['auto', 'manual', 'codex'].includes(mode)) { throw Error('Invalid task mode'); }
+      if (mode === 'auto') { mode = uuid.test(process.env.CODEX_SESSION_ID ?? process.env.CODEX_THREAD_ID ?? '') ? 'codex' : 'manual'; }
       const sessionId = session(mode);
       const normalized = normalizeTask(task);
       if (normalized.category?.startsWith('evaluation:')) { throw Error('Evaluation trials use the separate evaluation workflow'); }
@@ -155,13 +157,14 @@ export class LifecycleManager {
         JSON.stringify(marker.task) !== JSON.stringify(run.task)) {
       throw Error('Active report marker belongs to a different run');
     }
-    return this.transition(run, 'RUNNING', { startedAt: marker.startedAt, configuration: marker.configuration });
+    return this.transition(run, 'RUNNING', { startedAt: marker.startedAt, configuration: marker.configuration, telemetry: marker.telemetry });
   }
   finalized(run, report) {
     if (report.issue !== run.issue || report.runId !== run.runId || report.sessionId !== run.sessionId ||
         report.configuration?.aiContextVersion !== version) { throw Error('Archived report identity mismatch'); }
     return this.transition(run, 'FINALIZED', {
       configuration: report.configuration, executionStatus: report.status, verificationStatus: report.outcome.verificationStatus,
+      ...(report.telemetry ? { telemetry: report.telemetry } : {}),
     });
   }
   recoverFinish(run) {

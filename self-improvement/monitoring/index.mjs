@@ -19,7 +19,7 @@ const minCoverage = 0.8;
 const digest = /^[a-f0-9]{64}$/;
 const sha = /^[a-f0-9]{40}$/;
 const metricNames = ['success', 'tokens', 'revisions', 'interventions', 'unresolved', 'ciFailure'];
-const primaryMetrics = ['success', 'tokens', 'revisions', 'interventions', 'unresolved'];
+const primaryMetrics = ['success', 'revisions', 'interventions', 'unresolved'];
 const rates = ['success', 'ciFailure'];
 const nullableCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
@@ -121,13 +121,14 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
   const { identity, event, rollback } = activationContext(state, proposalId, cwd);
   const activationId = event.eventId;
   const cohort = { category: label(input.category), complexity: label(input.complexity), model: label(input.model) };
-  if (cohort.category.startsWith('evaluation:') || !primaryMetrics.includes(input.primaryMetric)) {
+  const primaryMetric = input.primaryMetric ?? 'success';
+  if (cohort.category.startsWith('evaluation:') || !primaryMetrics.includes(primaryMetric)) {
     throw Error('Invalid category or primary metric');
   }
   const file = join(dir(state, 'plans'), activationId + '.json');
   if (asStorage(state).exists(file)) {
     const plan = readPlan(state, activationId);
-    if (JSON.stringify(plan.cohort) !== JSON.stringify(cohort) || plan.primaryMetric !== input.primaryMetric) {
+    if (JSON.stringify(plan.cohort) !== JSON.stringify(cohort) || plan.primaryMetric !== primaryMetric) {
       throw Error('Immutable monitoring plan conflict');
     }
     return plan;
@@ -142,7 +143,7 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
     throw Error('Missing tracked instruction fingerprint');
   }
   const payload = {
-    schemaVersion: 1, aiContextVersion: version, activationId, proposalId, identity, cohort, primaryMetric: input.primaryMetric,
+    schemaVersion: 1, aiContextVersion: version, activationId, proposalId, identity, cohort, primaryMetric,
     mergeCommit: activated, instructionHashes, preparedAt: now,
     windows: { baseline: [new Date(merged - windowDays * day).toISOString(), event.data.mergedAt],
       post: [now, new Date(start + windowDays * day).toISOString()] },
@@ -301,7 +302,10 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
       const events = feedback.filter(item => item.issue === report.issue && item.runId === report.runId &&
         time(item.recordedAt) >= time(report.recordedAt) && time(item.recordedAt) <= cutoff &&
         (!item.observedAt || (time(item.observedAt) >= row.start && time(item.observedAt) <= cutoff)));
-      const { tokens, eventsHash } = tokenEvidence(state, report);
+      let tokenObservation;
+      try { tokenObservation = tokenEvidence(state, report); }
+      catch { tokenObservation = { tokens: null, eventsHash: null }; }
+      const { tokens, eventsHash } = tokenObservation;
       selected[arm].push({ issue: report.issue, runId: report.runId, reportSha256, eventsHash,
         feedbackIds: events.map(item => item.id).sort(), metrics: metricRow(report, events, tokens) });
     }
@@ -310,7 +314,8 @@ export function measureMonitoring(state, proposalId, cwd = process.cwd(), now = 
   const post = summarize(selected.post);
   const comparisons = Object.fromEntries(metricNames.map(name => [name, comparison(plan, baseline, post, name)]));
   const guarded = ['success', 'ciFailure', 'unresolved'].some(name => comparisons[name].status === 'DEGRADED');
-  const primary = comparisons[plan.primaryMetric].status;
+  // Old token-centric plans may still be inspected, but token changes are diagnostics only.
+  const primary = comparisons[plan.primaryMetric === 'tokens' ? 'success' : plan.primaryMetric].status;
   const status = guarded || primary === 'DEGRADED' ? 'DEGRADED' :
     comparisons.success.status === 'INSUFFICIENT_DATA' ||
       post.confirmedRegressionIssues > 0 ? 'INSUFFICIENT_DATA' : primary;

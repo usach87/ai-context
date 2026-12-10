@@ -1,10 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { recordUsage } from '../telemetry/index.mjs';
 import { archiveRun, captureConfiguration, modelFromRecords, newRunId, normalizeOutcome,
   normalizeTask, preserveLatest, readArchivedRun, runIdFor } from './report-v2.mjs';
 
-import { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions, sanitizeTokenEvent, usageByRole } from '../telemetry/codex.mjs';
+import { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions, sanitizeTokenEvent, usageByRole, readRootTrace, collectTaskTrace, tracePrefix } from '../telemetry/codex.mjs';
 export { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions };
 import { asStorage } from '../storage/index.mjs';
 import { taskKey, cliTaskKey } from '../identity.mjs';
@@ -54,18 +53,18 @@ export function validateDetails(details) {
 }
 
 export function finishTask({ state, issue, sessionId, events, allEvents = events,
-  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey }) {
+  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey, telemetry }) {
   taskKey(issue);
   const store = asStorage(state);
   const markerPath = `issue-${issue}-active.json`;
   const marker = JSON.parse(store.read(markerPath));
-  if (marker.sessionId !== sessionId || (marker.source ?? 'interactive-session') !== source || marker.issue !== issue || events.length < marker.eventCount) {
+  if (marker.sessionId !== sessionId || (marker.source ?? 'interactive-session') !== source || marker.issue !== issue || (!telemetry || telemetry.status === 'observed') && events.length < marker.eventCount) {
     throw Error('Issue marker does not match this session');
   }
   if (marker.configuration?.aiContextVersion && marker.configuration.aiContextVersion !== version) {
     throw Error('Package version changed during task; restore the original version before finishing');
   }
-  const selected = taskEvents(events, allEvents, marker.eventCount).map(sanitizeTokenEvent);
+  const selected = telemetry && telemetry.status !== 'observed' ? [] : taskEvents(events, allEvents, marker.eventCount).map(sanitizeTokenEvent);
   validateDetails(details);
   const task = normalizeTask(marker.task);
   const outcome = normalizeOutcome(task, details.outcome);
@@ -83,6 +82,7 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     delegations: details.delegations ?? [], findings: details.findings ?? [],
     checks: details.checks ?? [], decisions: details.decisions ?? [],
     commands: details.commands ?? [], paths: details.paths ?? [], actions,
+    ...(telemetry ? { telemetry } : {}),
   };
   let eventsText = selected.map(event => JSON.stringify(event)).join('\n') +
     (selected.length ? '\n' : '');
@@ -134,7 +134,8 @@ export function completePreparedRun(state, issue, runId, prepared) {
   store.write('issue-' + issue + '-events.jsonl', eventsText);
   recordUsage(state, { issue, runId, recordedAt: report.recordedAt, status: report.status,
     totalTokens: report.usage?.total_tokens ?? null, source: report.source,
-    sessionId: report.sessionId, startedAt: marker.startedAt, usageScope: 'root-and-subagents' });
+    sessionId: report.sessionId, startedAt: marker.startedAt, usageScope: 'root-and-subagents',
+    ...(report.telemetry ? { telemetry: report.telemetry } : {}) });
   store.remove(markerPath);
   return report;
 }
@@ -173,15 +174,11 @@ export function executeReport({ root, config, store: state }, options) {
       state = state.scope('learning/evaluations/runs/' + plan);
     }
     const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
-    let records = [];
-    let events = [];
-    if (!manual) {
-      const matches = readdirSync(sessions, { recursive: true }).filter(name =>
-        name.endsWith(`${sessionId}.jsonl`));
-      if (matches.length !== 1) { throw Error('Current Codex session trace missing or ambiguous; usage unavailable'); }
-      records = readSessionRecords(join(sessions, matches[0]));
-      events = sessionEvents(records, sessionId).filter(event => event.payload?.thread_id === sessionId);
-    }
+    const disabled = config.telemetry?.enabled === false;
+    const rootTrace = manual || (disabled && !plan) ? { records: [], events: [], telemetry: {
+      status: disabled ? 'disabled' : 'unavailable', reason: disabled ? 'configured-off' : 'manual-mode',
+    } } : readRootTrace(sessions, sessionId);
+    const { records, events } = rootTrace;
     state.mkdir();
     const markerPath = `issue-${issue}-active.json`;
     if (action === 'start') {
@@ -215,32 +212,29 @@ export function executeReport({ root, config, store: state }, options) {
       }
       const marker = { issue, sessionId, source, runId: expectedRunId ?? newRunId(), task, configuration, evaluationPlan: plan ?? null,
         ...(expectedRunId ? { managed: true } : {}),
-        startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length };
+        startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length,
+        telemetry: disabled ? { status: 'disabled', reason: 'configured-off' } : rootTrace.telemetry,
+        ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: tracePrefix(records) } : {}) };
       state.create(markerPath, JSON.stringify(marker) + '\n');
       return marker;
     } else {
-      const turnIds = new Set(events.map(event => event.payload?.root_turn_id));
-      const allEvents = [];
-      for (const name of manual ? [] : readdirSync(sessions, { recursive: true }).filter(name => name.endsWith('.jsonl'))) {
-        const lines = readFileSync(join(sessions, name), 'utf8').split('\n');
-        for (const line of lines) {
-          if (!line || !line.includes('token_usage_record')) {
-            continue;
-          }
-          const event = JSON.parse(line);
-          if (event.type === 'token_usage_record' && turnIds.has(event.payload?.root_turn_id)) {
-            allEvents.push(event);
-          }
-        }
-      }
       const marker = JSON.parse(state.read(markerPath));
+      // A missing start boundary cannot be reconstructed later. Preserve quality evidence
+      // and leave tokens unknown instead of blocking the task or counting earlier work.
+      const capture = disabled ? { allEvents: [], telemetry: { status: 'disabled', reason: 'configured-off' } } :
+        marker.telemetry && marker.telemetry.status !== 'observed' ?
+        { allEvents: [], telemetry: marker.telemetry } :
+        rootTrace.telemetry.status === 'observed' ? collectTaskTrace(sessions, sessionId, marker, rootTrace) :
+          { allEvents: [], telemetry: rootTrace.telemetry };
       if (marker.managed ? marker.runId !== expectedRunId : expectedRunId !== undefined) {
         throw Error('Managed task must be finished through its Lifecycle Manager run ID');
       }
-      return finishTask({ state, issue, sessionId, events, allEvents,
+      return finishTask({ state, issue, sessionId, events, allEvents: capture.allEvents, telemetry: capture.telemetry,
         summary: options.summary ?? '', details: options.details ?? {},
-        actions: toolActions(records, marker.recordCount),
-        model: modelFromRecords(records.slice(marker.recordCount)),
+        actions: !disabled && marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
+          tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? toolActions(records, marker.recordCount) : [],
+        model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
+          tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? modelFromRecords(records.slice(marker.recordCount)) : null,
         status: options.status ?? 'completed', source, pendingKey });
     }
 }

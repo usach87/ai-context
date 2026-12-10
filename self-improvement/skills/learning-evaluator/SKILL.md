@@ -50,3 +50,8 @@ report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence
 PASS_FOR_APPROVAL means only a measured improvement under the frozen pilot rubric, with no known
 regression and all required comparisons valid. It does not activate anything and is not statistical
 proof of generalization. Equal scores, missing evidence or unavailable sessions cannot pass.
+
+Token counts are optional diagnostics, not the approval objective. A verified objective improvement
+with no quality regression can pass with unchanged, higher or unknown token usage. Still require
+actual independent trials, matched model/configuration, and evidence of the frozen criteria.
+Do not confuse absent token data with absent experiment identity or quality evidence.

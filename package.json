@@ -1,6 +1,6 @@
 {
   "name": "ai-context",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Lightweight project context and controlled self-improvement for AI agents",
   "license": "MIT",
   "type": "module",

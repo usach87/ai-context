@@ -104,6 +104,16 @@ function report(value) {
     checks: list(fields({ name: short, result: text })),
     decisions: list(fields({ findingId: short, status: choice('accepted', 'rejected', 'needs-investigation', 'escalated'), reason: text })),
   })({ ...value, usageByRole: value.usageByRole ?? { root: null, subagents: null } });
+  if (value.telemetry !== undefined) {
+    clean.telemetry = fields({ status: choice('observed', 'unavailable', 'disabled'),
+      reason: nullable(choice('configured-off', 'manual-mode', 'trace-missing', 'trace-ambiguous', 'trace-unreadable', 'trace-changed', 'scan-limit', 'no-events')) })(value.telemetry);
+    if ((clean.telemetry.status === 'observed') !== Boolean(clean.usage) ||
+        (clean.telemetry.status === 'observed') !== (clean.telemetry.reason === null) ||
+        (clean.telemetry.status === 'disabled') !== (clean.telemetry.reason === 'configured-off') ||
+        (clean.telemetry.status !== 'observed' && (clean.usageByRole.root || clean.usageByRole.subagents))) {
+      throw Error('Inconsistent diagnostic telemetry');
+    }
+  }
   if (clean.task.category?.startsWith('evaluation:')) { throw Error('Evaluation trials cannot be exported as ordinary task reports'); }
   if (clean.source === 'manual' && (clean.usage || clean.usageByRole.root || clean.usageByRole.subagents)) {
     throw Error('Manual report cannot claim token usage');
@@ -186,7 +196,7 @@ const monitoring = fields({
   schemaVersion: choice(1), resultId: hex, planId: hex, activationId: hex, asOf: timestamp,
   rolledBack: bool, windowComplete: bool, status: monitorStatus,
   recommendation: choice('ACTIVATION_ALREADY_ROLLED_BACK', 'REVIEW_AND_CONSIDER_MANUAL_ROLLBACK',
-    'COLLECT_MORE_COMPARABLE_REPORTS', 'CONTINUE_MONITORING'),
+    'COLLECT_MORE_COMPARABLE_REPORTS', 'CONTINUE_MONITORING', 'REVIEW_CONFIRMED_REGRESSIONS'),
   baseline: cohortSummary, post: cohortSummary,
   comparisons: fields(Object.fromEntries(metrics.map(key => [key, fields({ status: monitorStatus, delta: nullable(number) })]))),
 });
