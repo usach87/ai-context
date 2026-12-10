@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.1 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.1
+# After the v0.4.2 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.2
 npx --no-install ai-context init
 ```
 
@@ -152,3 +152,7 @@ The primary objective is discovering and validating improvements for future task
 reliability, better verification, less rework and fewer unnecessary interventions. Token accounting
 is optional best-effort diagnostics, not a prerequisite or success target. Increased or unavailable
 usage alone does not invalidate a verified improvement. See [the Self-Improvement guide](self-improvement/README.md).
+
+## Feedback Lifecycle (v0.4.2)
+
+Bind reports to committed code trees, collect exact-head PR/CI/review observations with read-only gh, and explicitly export sanitized batches without the original local archive. Optional task-start sync. [Guide](self-improvement/feedback/README.md).

@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.1 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.1
+# Once the v0.4.2 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.2
 npx --no-install ai-context init
 ```
 
@@ -382,3 +382,7 @@ recently modified traces only. These limits, concurrent appends and reused agent
 Missing/corrupt token archives do not block quality monitoring. New monitoring plans default to success;
 revisions, interventions and unresolved findings can be primary instead. Token comparisons are diagnostic
 only. Existing token-primary plans are interpreted using success for the overall verdict.
+
+## Feedback Lifecycle (v0.4.2)
+
+See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback CI compatibility and monitoring integration remain separate.
