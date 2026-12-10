@@ -17,6 +17,11 @@ or automatic learning are required. Follow the normal project developer, review 
    A missing or invalid trace leaves usage unknown; continue collecting real outcome evidence.
    The returned runId
    is the only identifier needed for subsequent task commands. Do not invent telemetry.
+   If shared storage is enabled, run `npx --no-install ai-context feedback sync-pending` once at task
+   start. It is disabled unless feedback.autoSync is enabled. For every returned batchId, inspect
+   `feedback preview --batch=ID`, then explicitly `feedback export --batch=ID` only if sanitized.
+   Include these late observations in the normal PR. If GitHub is unavailable, report the missing
+   feedback and continue development; never invent results. The trigger still reads merged base only.
    Run `npx --no-install ai-context trigger check` once at task start. DISABLED or NOT_READY needs
    no further action. For READY, report the recommendationId and reasons to the owner; do not
    invoke Learning Agent automatically or interrupt the requested development task. If the base
@@ -25,7 +30,11 @@ or automatic learning are required. Follow the normal project developer, review 
    outside Git. If interrupted, inspect `npx --no-install ai-context task status` and use
    `npx --no-install ai-context task resume --run-id=RUN_ID` in the same checkout.
    Resume does not invent a missing task boundary or attribute new-session tokens to an old run.
-3. Before opening or updating the PR, prepare sanitized details (findings, checks, decisions,
+3. Before opening or updating the PR, commit the actual reviewed code/config changes using the
+   normal project Git workflow (no uncommitted non-ignored code, excluding .ai-context/).
+   This allows task finish to capture the final code-tree hash. The package never commits.
+   For incomplete/cancelled tasks preserve honest reports even when a bound code tree is unavailable.
+   Prepare sanitized details (findings, checks, decisions,
    outcome, actual evidence). Run
    `npx --no-install ai-context task finish --run-id=RUN_ID --summary="Sanitized summary" --details=/tmp/details.json`.
    For failed or cancelled execution, explicitly pass --status=failed or --status=cancelled.
@@ -43,9 +52,14 @@ or automatic learning are required. Follow the normal project developer, review 
    Validation is local and is not CI approval; revalidate after changes and follow the project's
    required independent CI. Inspect the diff. The package does not stage, commit, push or merge.
    Never overwrite or delete prior artifacts. For corrections, record a new run/feedback event.
-6. If feedback arrives later, record it against the original local run and repeat preview,
-   export, and appropriate validation. A run already merged is not a new report for a later PR;
-   use the project's feedback-only policy or a new task report.
+6. After opening/updating a PR and observing actual results, run `feedback collect --pr=N
+   --head-sha=HEAD_SHA` on one line. It verifies that the report was added in that PR, its exact
+   bytes and code tree match the remote head, then prepares a sanitized batch. Preview/export as
+   above; keep late observations for the next ordinary reviewed PR. New code changes require a
+   new run for the same task ID, not edits to historical reports. For explicit user/reviewer
+   observations on an existing shared report use `feedback record-shared --task-id=ID
+   --run-id=RUN_ID --event=/tmp/event.json` on one line. A merged report is not a new task report.
+   Do not fabricate acceptance from a merge. If feedback cannot be verified, report that limitation.
 7. For an unfinished run that cannot be resumed, obtain the owner's decision before
    `task abandon --run-id=RUN_ID --reason="Reason"`. Abandon releases only that run's marker,
    records the reason locally, and creates no fabricated report. Start a new run explicitly.

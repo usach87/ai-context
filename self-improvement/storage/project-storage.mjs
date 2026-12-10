@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { localTree, treeHash, blobSha } from '../feedback/code-evidence.mjs';
 import { LocalStorage } from './index.mjs';
 import { projectDirectory, validateProjectStorage } from './project-config.mjs';
 import { createRecord, parseRecord, projectId, runId, kinds, digest, json,
@@ -114,7 +115,7 @@ export class ProjectStorage {
       throw Error('Commit or review Project Storage changes before using shared evidence');
     }
   }
-  validate({ base, requireReport = false, committed = false } = {}) {
+  validate({ base, requireReport = false, committed = false, head, requireBoundReport = false } = {}) {
     const { records, contents } = this.read();
     const counts = Object.fromEntries(Object.keys(kinds).map(kind => [kind, 0]));
     for (const { kind } of records.values()) { counts[kind]++; }
@@ -123,6 +124,16 @@ export class ProjectStorage {
     const added = base ? this.compareTree(base, contents) : new Set(contents.keys());
     const newReports = [...added].filter(key => records.get(key)?.kind === 'report').length;
     if (requireReport && !newReports) { throw Error('At least one new task report is required for this PR'); }
+    if (requireBoundReport) {
+      if (!base || !head || !committed) { throw Error('--require-bound-report requires --base, --head and --committed'); }
+      const tree = localTree(this.root, head), expected = treeHash(tree);
+      const files = new Map(tree.map(item => [item.path, item]));
+      const matching = [...added].some(key => records.get(key)?.kind === 'report' &&
+        records.get(key).record.codeEvidence?.treeHash === expected &&
+        files.get(projectDirectory + '/' + key)?.mode === '100644' &&
+        files.get(projectDirectory + '/' + key)?.sha === blobSha(contents.get(key)));
+      if (!matching) { throw Error('No new report matches exact PR head code tree'); }
+    }
     return { projectId: this.id, directory: projectDirectory, total: records.size, counts,
       ...(base ? { base, added: [...added], newReports } : {}) };
   }
@@ -210,10 +221,10 @@ export function prepareExport(project, options) {
 }
 function parseArgs(args) {
   const options = {};
-  const mapping = { issue: 'issue', 'task-id': 'taskId', 'run-id': 'runId', artifact: 'artifact', base: 'base' };
+  const mapping = { issue: 'issue', 'task-id': 'taskId', 'run-id': 'runId', artifact: 'artifact', base: 'base', head: 'head' };
   for (const arg of args) {
-    if (['--require-report', '--committed'].includes(arg)) {
-      const key = arg === '--require-report' ? 'requireReport' : 'committed';
+    if (['--require-report', '--committed', '--require-bound-report'].includes(arg)) {
+      const key = arg === '--require-report' ? 'requireReport' : arg === '--require-bound-report' ? 'requireBoundReport' : 'committed';
       if (options[key]) { throw Error('Duplicate storage flag'); }
       options[key] = true; continue;
     }
@@ -232,12 +243,12 @@ export function runCli(project) {
   let result;
   if (['init', 'status'].includes(action) && !args.length) {
     result = action === 'init' ? storage.init() : storage.validate();
-  } else if (action === 'validate' && Object.keys(options).every(key => ['base', 'requireReport', 'committed'].includes(key))) {
+  } else if (action === 'validate' && Object.keys(options).every(key => ['base', 'requireReport', 'committed', 'head', 'requireBoundReport'].includes(key))) {
     result = storage.validate(options);
-  } else if (['preview', 'export'].includes(action) && !options.base && !options.requireReport && !options.committed) {
+  } else if (['preview', 'export'].includes(action) && !options.base && !options.requireReport && !options.committed && !options.head && !options.requireBoundReport) {
     const entries = prepareExport(project, options);
     result = action === 'preview' ? { artifacts: entries.map(item => ({ path: projectDirectory + '/' + item.key, ...item.entry })) } :
       { written: storage.write(entries) };
-  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report --committed] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
+  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report --committed --head=SHA --require-bound-report] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
   console.log(JSON.stringify(result, null, 2));
 }

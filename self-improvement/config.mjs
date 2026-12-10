@@ -56,6 +56,12 @@ export function validateConfig(config) {
   if (config.telemetry?.codex && typeof config.telemetry.codex.sessionsPath !== 'string') {
     throw Error('Invalid telemetry.codex.sessionsPath');
   }
+  if (config.feedback !== undefined && (!config.feedback || typeof config.feedback !== 'object' ||
+      Array.isArray(config.feedback) || Object.keys(config.feedback).some(key => key !== 'autoSync') ||
+      typeof config.feedback.autoSync !== 'boolean' ||
+      (config.feedback.autoSync && (!config.github || !config.storage.project?.enabled)))) {
+    throw Error('feedback.autoSync requires explicit boolean, GitHub policy and Project Storage');
+  }
   if (config.github) {
     const { repository, baseBranch, workflow, requiredJobs } = config.github;
     if (typeof repository !== 'string' || typeof baseBranch !== 'string' ||

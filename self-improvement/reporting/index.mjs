@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
 import { recordUsage } from '../telemetry/index.mjs';
 import { archiveRun, captureConfiguration, modelFromRecords, newRunId, normalizeOutcome,
   normalizeTask, preserveLatest, readArchivedRun, runIdFor } from './report-v2.mjs';
@@ -53,7 +54,7 @@ export function validateDetails(details) {
 }
 
 export function finishTask({ state, issue, sessionId, events, allEvents = events,
-  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey, telemetry }) {
+  summary, details = {}, actions = [], status = 'completed', model = null, source = 'interactive-session', pendingKey, telemetry, codeEvidence }) {
   taskKey(issue);
   const store = asStorage(state);
   const markerPath = `issue-${issue}-active.json`;
@@ -83,6 +84,7 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     checks: details.checks ?? [], decisions: details.decisions ?? [],
     commands: details.commands ?? [], paths: details.paths ?? [], actions,
     ...(telemetry ? { telemetry } : {}),
+    ...(codeEvidence ? { codeEvidence } : {}),
   };
   let eventsText = selected.map(event => JSON.stringify(event)).join('\n') +
     (selected.length ? '\n' : '');
@@ -235,7 +237,8 @@ export function executeReport({ root, config, store: state }, options) {
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? toolActions(records, marker.recordCount) : [],
         model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? modelFromRecords(records.slice(marker.recordCount)) : null,
-        status: options.status ?? 'completed', source, pendingKey });
+        status: options.status ?? 'completed', source, pendingKey,
+        codeEvidence: !plan && config.storage.project?.enabled ? captureCodeEvidence(root) : null });
     }
 }
 export function runCli(project) {

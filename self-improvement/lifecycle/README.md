@@ -92,3 +92,5 @@ during tasks. Feedback/learning/review/evaluation/activation/monitoring retain t
 existing commands and independent gates.
 
 Since v0.4.1 task start defaults to auto (manual without a recognized Codex session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.
+
+With v0.4.2, commit reviewed non-evidence changes before finish to capture codeEvidence. Optional shared feedback sync at task start and after PR checks: see [Feedback Lifecycle](../feedback/README.md).
