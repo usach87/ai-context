@@ -13,8 +13,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.7 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.7
+# Once the v0.4.8 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.8
 npx --no-install ai-context init
 ```
 
@@ -421,3 +421,7 @@ Shared projects measure committed reports/feedback on the configured merged base
 | Monitoring | [EN](monitoring/README.md) | [RU](monitoring/README.ru.md) |
 
 [Project README](../README.md) · [Русский обзор](README.ru.md)
+
+## Remote Agent reporting (v0.4.8)
+
+Optional read-only Draft PR comment workflow creates a canonical manual report bound to exact code without executing PR code, calling LLMs or pushing. [Guide](remote/README.md) · [RU](remote/README.ru.md).

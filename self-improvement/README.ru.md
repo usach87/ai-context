@@ -18,8 +18,8 @@ LLM, автономный тренер модели или backend-сервис.
 и Activation также нужен авторизованный доступ на чтение через CLI gh.
 
 ```sh
-# После создания Git-тега v0.4.7 (не публикация в npm Registry):
-npm install -D github:usach87/ai-context#v0.4.7
+# После создания Git-тега v0.4.8 (не публикация в npm Registry):
+npm install -D github:usach87/ai-context#v0.4.8
 npx --no-install ai-context init
 ```
 
@@ -516,3 +516,7 @@ Git-операции настоящие; сессии, заключения аг
 | Monitoring | [Русский](monitoring/README.ru.md) | [English](monitoring/README.md) |
 
 [Главный README проекта](../README.ru.md) · [English overview](README.md)
+
+## Remote Agent reporting (v0.4.8)
+
+Опциональный read-only workflow по комментарию в Draft PR формирует канонический manual report с привязкой к точному коду, без выполнения кода PR, LLM и автоматического push. [Руководство](remote/README.ru.md) · [EN](remote/README.md).

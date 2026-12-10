@@ -1,0 +1,52 @@
+# Copy to .github/workflows/ai-context-report.yml on the consumer's protected default branch.
+# Requires a reviewed, installed ai-context >= 0.4.8 Git dependency with a committed npm lockfile.
+name: AI Context remote report
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: ai-context-report-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/ai-context report')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted default branch (never PR head)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install only reviewed ai-context from trusted lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec="$(node -e 'const p=require("./package-lock.json").packages["node_modules/ai-context"]; if (!p || !/^git\+https:\/\/github\.com\/usach87\/ai-context\.git#[a-f0-9]{40}$/.test(p.resolved)) process.exit(1); process.stdout.write(p.resolved)')"
+          mkdir -p "$RUNNER_TEMP/ai-context-remote"
+          npm install --prefix "$RUNNER_TEMP/ai-context-remote" --ignore-scripts --no-audit --no-fund --save-exact "$spec"
+      - name: Verify initiator and exact draft PR; generate canonical report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/ai-context-remote/node_modules/ai-context/bin/ai-context.mjs" remote github > "$RUNNER_TEMP/ai-context-report.json"
+          # The verified, sanitized report is also readable by connectors that can only fetch logs.
+          printf 'AI_CONTEXT_REPORT '
+          cat "$RUNNER_TEMP/ai-context-report.json"
+      - name: Upload canonical report envelope
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-context-report-${{ github.event.comment.id }}
+          path: ${{ runner.temp }}/ai-context-report.json
+          if-no-files-found: error
+          retention-days: 7

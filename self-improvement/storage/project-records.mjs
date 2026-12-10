@@ -115,6 +115,18 @@ function report(value) {
       throw Error('Inconsistent diagnostic telemetry');
     }
   }
+  if (value.remote !== undefined) {
+    clean.remote = fields({ provider: choice('github-actions'), repository: pattern(/^[\w.-]+\/[\w.-]+$/),
+      pr: count, commentId: count, requestHash: hex, timing: choice('agent-reported') })(value.remote);
+    if (!clean.remote.pr || !clean.remote.commentId || clean.source !== 'manual' ||
+        clean.configuration.model !== null || !clean.codeEvidence || clean.usage ||
+        clean.telemetry?.status !== 'unavailable' || clean.telemetry.reason !== 'manual-mode' ||
+        clean.outcome.criteria.some(item => item.source !== null && item.source !== 'agent') ||
+        clean.runId !== digest(JSON.stringify([clean.remote.repository, clean.remote.pr,
+          clean.remote.commentId, clean.codeEvidence.commit]))) {
+      throw Error('Invalid remote report provenance');
+    }
+  }
   if (clean.task.category?.startsWith('evaluation:')) { throw Error('Evaluation trials cannot be exported as ordinary task reports'); }
   if (clean.source === 'manual' && (clean.usage || clean.usageByRole.root || clean.usageByRole.subagents)) {
     throw Error('Manual report cannot claim token usage');
