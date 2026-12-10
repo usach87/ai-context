@@ -181,6 +181,7 @@ export class ProjectStorage {
 }
 
 const localArtifacts = [
+  ['snapshot', /^learning\/snapshot-recipes\/([a-f0-9]{64})\.json$/, 'recipeId'],
   ['retrospective', /^learning\/retrospectives\/([a-f0-9]{64})\.json$/, 'retrospectiveId'],
   ['proposal', /^learning\/proposals\/([a-f0-9]{64})\.json$/, 'proposalId'],
   ['review', /^learning\/reviews\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'reviewId'],
@@ -203,7 +204,7 @@ export function prepareExport(project, options) {
     const value = JSON.parse(boundedRead(store, options.artifact, 2 * 1024 * 1024));
     const { [idKey]: id, ...payload } = value;
     if (digest(JSON.stringify(payload)) !== id ||
-        (['proposal', 'monitoring', 'retrospective'].includes(kind) ? id !== match[1] :
+        (['snapshot', 'proposal', 'monitoring', 'retrospective'].includes(kind) ? id !== match[1] :
           kind === 'monitoring-plan' ? value.activationId !== match[1] :
           kind === 'activation' ? value.identity?.proposalId !== match[1] ||
             value.identity?.baselineCommit !== match[2] || value.stage !== match[3] :

@@ -12,7 +12,7 @@ import { openProject } from '../config.mjs';
 import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
-import { prepareEvaluation, recordEvaluation, readEvaluation, taskInput } from './index.mjs';
+import { prepareEvaluation, recordEvaluation, readEvaluation, taskInput, verifyOutput } from './index.mjs';
 
 function fixture(t, reviewStatus = 'pass') {
   const state = mkdtempSync(join(tmpdir(), 'example-eval-state-'));
@@ -339,4 +339,17 @@ test('report start/finish records trial integrity with a synthetic session trace
   assert.equal(report.configuration.model, plan.model);
   assert.equal(report.usage, null);
   assert.equal(report.telemetry.status, 'disabled');
+});
+
+
+test('QA verifies retained output against archived trial, rejecting later edits', t => {
+  const f = fixture(t);
+  const { plan, input } = trials(f);
+  const task = plan.tasks[0];
+  const observed = verifyOutput(f.state, f.proposal.proposalId, task.id, 'candidate', f.variant, f.cwd);
+  assert.equal(observed.matches, true);
+  assert.equal(observed.outputHash, input.pairs[0].qa.candidateOutputHash);
+  assert.equal(observed.reportHash, input.pairs[0].qa.candidateReportHash);
+  writeFileSync(join(f.variant, 'late-output.txt'), 'changed after finish');
+  assert.throws(() => verifyOutput(f.state, f.proposal.proposalId, task.id, 'candidate', f.variant, f.cwd), /no longer matches/);
 });

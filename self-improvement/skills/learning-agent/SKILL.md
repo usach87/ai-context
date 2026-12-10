@@ -39,7 +39,9 @@ retrospective, not a mandatory extra model call after each task.
    and proposalIds (empty for NO_PROPOSALS). Run `npx --no-install ai-context trigger record
    --preparation=PREPARATION_ID --result=/tmp/retrospective-result.json` as one command.
    Do not record incomplete analysis as completed. Preview and explicitly export each referenced
-   proposal first, then the retrospective, using storage preview/export --artifact=LOCAL_KEY.
+   snapshot recipe (artifact returned by prepare), then each proposal, then the retrospective,
+   using storage preview/export --artifact=LOCAL_KEY. For ordinary shared proposals also publish
+   the recipe before the proposal. Never export the raw local snapshot.
    The owner's ordinary reviewed retrospective PR publishes these records; never push or merge
    yourself through this skill. Only after merge into the configured base is evidence consumed.
    Every proposal remains PROPOSED. Independent review, dedicated baseline/candidate evaluations

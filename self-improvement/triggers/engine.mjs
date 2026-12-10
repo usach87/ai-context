@@ -1,6 +1,7 @@
 import { triggerPolicy, rules } from './policy.mjs';
 import { readBase } from './base.mjs';
 import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../learning/index.mjs';
+import { saveRecipe } from '../learning/portable.mjs';
 import { createRecord, json } from '../storage/project-records.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
@@ -85,7 +86,7 @@ export function history(project, limit = 20) {
         snapshotId: item.snapshotId, reasons: item.reasons, outcome: item.outcome,
         coveredRuns: item.runRefs.length, coveredFeedback: item.feedbackRefs.length, proposalIds: item.proposalIds })) };
 }
-function selectedEvidence(result) {
+export function selectedEvidence(result) {
   const { reports, feedback, freshRuns, freshFeedback, coveredFeedback } = result.internal;
   const eventByRef = new Map(feedback.map(event => ['feedback:' + event.id, event]));
   const priority = new Set();
@@ -123,6 +124,7 @@ export function prepareRetrospective(project, recommendationId, limit = 50) {
   }
   const { snapshot, path } = prepare(project.store, limit, selectedEvidence(result));
   if (!snapshot.runs.length) { throw Error('No evidence fits the bounded learning snapshot'); }
+  const recipe = saveRecipe(project, snapshot, result.baseCommit, 'trigger', limit);
   const payload = { schemaVersion: 1, projectId: project.config.projectId,
     baseCommit: result.baseCommit, policyHash: result.policyHash, recommendationId,
     reasons: result.reasons.map(item => item.type), snapshotId: snapshot.snapshotId, limit };
@@ -131,7 +133,7 @@ export function prepareRetrospective(project, recommendationId, limit = 50) {
   if (project.store.exists(pending)) { throw Error('This preparation already has a local retrospective result; export it and merge before repeating analysis'); }
   writeImmutable(project.store, 'learning/trigger-preparations', preparationId + '.json', { ...payload, preparationId });
   return { preparationId, snapshotId: snapshot.snapshotId, path, coverage: snapshot.coverage,
-    baseCommit: result.baseCommit, reasons: payload.reasons };
+    baseCommit: result.baseCommit, reasons: payload.reasons, ...recipe };
 }
 export function recordRetrospective(project, preparationId, input) {
   if (!hex.test(preparationId ?? '')) { throw Error('Explicit preparation ID required'); }

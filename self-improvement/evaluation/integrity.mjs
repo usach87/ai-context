@@ -140,3 +140,13 @@ export function validateTrial(plan, arm, evidence) {
   }
   return { outputHash: output, changedFiles };
 }
+
+
+export function verifyTrialOutput(cwd, plan, arm, expected) {
+  assertHead(cwd, plan, arm);
+  const observed = outputHash(cwd, plan, arm);
+  if (observed.outputHash !== expected.outputHash || observed.changedFiles !== expected.changedFiles) {
+    throw Error('Preserved trial output no longer matches the archived report');
+  }
+  return { ...observed, matches: true };
+}
