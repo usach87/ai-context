@@ -166,7 +166,7 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 
 Команды: `ai-context report start|finish`, `feedback record|sync|list`,
 `learning prepare|propose`, `review prepare|record`,
-`evaluation prepare|trial-evidence|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback`,
+`evaluation prepare|trial-evidence|verify-output|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback`,
 `monitoring prepare|measure`. Используйте `npx --no-install ai-context`.
 Подключайте только нужный skill, например `learning-agent` при ретроспективе
 (полная инструкция: `npx --no-install ai-context skill learning-agent`).

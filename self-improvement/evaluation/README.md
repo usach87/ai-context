@@ -58,7 +58,14 @@ may be absent; no token reduction is required.
 npx --no-install ai-context evaluation trial-evidence --proposal=ID
 ```
 
-Returns frozen slot reports, report hashes, output hashes, counts and criteria. QA must inspect
+Returns frozen slot reports, report hashes, output hashes, counts and criteria. Before reviewing each
+preserved worktree, verify its actual output against the archived trial:
+
+```sh
+npx --no-install ai-context evaluation verify-output --proposal=ID --task=TASK_ID --arm=candidate --worktree=/absolute/trial/path
+```
+
+Repeat for both arms of every task. This command is read-only and rejects changed output. QA must inspect
 actual retained outputs and evidence, ideally blind to arm labels. It checks matched settings,
 model, dependencies, permissions, actual check results, process counts and candidate scope.
 Provide actual QA session UUID as evaluatorRef, distinct from preparer, recorded reviewer and all
