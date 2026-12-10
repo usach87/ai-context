@@ -113,8 +113,9 @@ npx --no-install ai-context report finish --task-id=fix-example --summary="Fixed
 ```
 
 Use exactly one of --task-id=ID (letters/digits, hyphen/underscore, up to 80 chars) or --issue=N
-for an explicitly linked GitHub Issue. Without an available compatible Codex trace, use the
-explicit `--mode=manual` on BOTH start and finish (no fabricated metrics; null session/tokens).
+for an explicitly linked GitHub Issue. Without a recognized Codex session ID, use the
+explicit `--mode=manual` on BOTH low-level report start and finish (no fabricated metrics; null session/tokens).
+The managed `task start` automatically selects the mode unless explicitly specified.
 Use the same ID and package version for both boundaries. Example details:
 
 ```json
@@ -138,7 +139,7 @@ Only state verified evidence; unknown counts are null. A task may be completed b
 The Codex adapter uses CODEX_SESSION_ID (or CODEX_THREAD_ID) and configured JSONL sessions directory
 with token_usage_record events, links responses by root turn, deduplicates thread/response IDs
 and stores only token fields/identity metadata. Tool actions omit arguments. Missing traces or
-incompatible formats are errors, never inferred usage. Root and subagent totals are nullable;
+incompatible formats leave usage unknown without blocking ordinary quality reports. Root and subagent totals are nullable;
 no observed child event is not proof of no child work. When a task begins mid-turn, child events
 from before start within that same root turn cannot always be distinguished; start at a distinct
 task boundary. Do not launch an unrelated Codex run to reconstruct token data.
@@ -294,7 +295,8 @@ npx --no-install ai-context monitoring prepare --proposal=ID --category=maintena
 npx --no-install ai-context monitoring measure --proposal=ID
 ```
 
-Metrics: success, tokens, revisions, interventions, unresolved; CI failure is a guardrail.
+Primary metrics: success (default), revisions, interventions, unresolved; CI failure is a guardrail.
+Token usage is optional secondary diagnostics and never determines the overall verdict.
 Fixed 30-day windows, seven-day feedback follow-up, >=5 comparable tasks per arm and >=80%
 known coverage. Git ancestry/instructions and ai-context version must match; first eligible
 task selection avoids cherry-picking retries. Distinguish unknown from success. Early results

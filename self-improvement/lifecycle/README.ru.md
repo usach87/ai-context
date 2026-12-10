@@ -24,7 +24,7 @@ npx --no-install ai-context task export --run-id=RUN_ID --preview=PREVIEW_ID
 npx --no-install ai-context task validate --run-id=RUN_ID --base=FULL_BASE_SHA
 ```
 
-Если Codex-трасса недоступна, укажите --mode=manual при start. Режим запоминается.
+При отсутствии идентификатора Codex используется auto → manual либо явно укажите --mode=manual при start. Режим запоминается. Ошибка чтения трассы в режиме codex не блокирует отчёт.
 Команда `task context --run-id=RUN_ID` показывает зафиксированную задачу и отпечаток
 конфигурации без загрузки истории или генерации контекста. Все команды после start
 требуют точного runId (кроме списка task status).

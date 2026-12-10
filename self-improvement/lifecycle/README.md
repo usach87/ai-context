@@ -56,7 +56,7 @@ finish without rereading the Codex trace. It returns the next explicit action, n
 exports or validates automatically. If start failed before the marker, retry start
 through resume before executing work; the actual telemetry boundary is the new marker,
 not the earlier intent timestamp. If no frozen finish exists, finishing a Codex run
-requires its original session and compatible trace; a different session cannot be counted
+requires its original session identity, not readable token records; a different session cannot be counted
 as the original. Abandon by explicit owner decision leaves an audit reason but no report,
 then start a separate run. Do not fabricate missing metrics or claim a task completed.
 Manual runs never infer tokens.
