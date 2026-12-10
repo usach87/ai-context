@@ -46,6 +46,7 @@ export function sumUsage(events) {
         throw Error('Invalid token usage field: ' + field);
       }
       usage[field] += value;
+      if (!Number.isSafeInteger(usage[field])) { throw Error('Token usage overflow'); }
     }
   }
   return usage;
@@ -66,7 +67,7 @@ export function usageByRole(events, sessionId) {
   return { root: root.length ? sumUsage(root) : null, subagents: children.length ? sumUsage(children) : null };
 }
 
-// Optional diagnostic telemetry: never interpret an observed subset as a complete task bill.
+// Optional diagnostic telemetry: never interpret observed records as a complete task bill.
 const maxTraceBytes = 32 * 1024 * 1024;
 const maxScanBytes = 64 * 1024 * 1024;
 const maxScanFiles = 512;

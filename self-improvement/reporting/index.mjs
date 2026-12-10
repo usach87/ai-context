@@ -175,7 +175,7 @@ export function executeReport({ root, config, store: state }, options) {
     }
     const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
     const disabled = config.telemetry?.enabled === false;
-    const rootTrace = manual || disabled ? { records: [], events: [], telemetry: {
+    const rootTrace = manual || (disabled && !plan) ? { records: [], events: [], telemetry: {
       status: disabled ? 'disabled' : 'unavailable', reason: disabled ? 'configured-off' : 'manual-mode',
     } } : readRootTrace(sessions, sessionId);
     const { records, events } = rootTrace;
@@ -213,7 +213,7 @@ export function executeReport({ root, config, store: state }, options) {
       const marker = { issue, sessionId, source, runId: expectedRunId ?? newRunId(), task, configuration, evaluationPlan: plan ?? null,
         ...(expectedRunId ? { managed: true } : {}),
         startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length,
-        telemetry: rootTrace.telemetry,
+        telemetry: disabled ? { status: 'disabled', reason: 'configured-off' } : rootTrace.telemetry,
         ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: tracePrefix(records) } : {}) };
       state.create(markerPath, JSON.stringify(marker) + '\n');
       return marker;
@@ -221,7 +221,8 @@ export function executeReport({ root, config, store: state }, options) {
       const marker = JSON.parse(state.read(markerPath));
       // A missing start boundary cannot be reconstructed later. Preserve quality evidence
       // and leave tokens unknown instead of blocking the task or counting earlier work.
-      const capture = marker.telemetry && marker.telemetry.status !== 'observed' ?
+      const capture = disabled ? { allEvents: [], telemetry: { status: 'disabled', reason: 'configured-off' } } :
+        marker.telemetry && marker.telemetry.status !== 'observed' ?
         { allEvents: [], telemetry: marker.telemetry } :
         rootTrace.telemetry.status === 'observed' ? collectTaskTrace(sessions, sessionId, marker, rootTrace) :
           { allEvents: [], telemetry: rootTrace.telemetry };
@@ -230,9 +231,9 @@ export function executeReport({ root, config, store: state }, options) {
       }
       return finishTask({ state, issue, sessionId, events, allEvents: capture.allEvents, telemetry: capture.telemetry,
         summary: options.summary ?? '', details: options.details ?? {},
-        actions: marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
+        actions: !disabled && marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? toolActions(records, marker.recordCount) : [],
-        model: marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
+        model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
           tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? modelFromRecords(records.slice(marker.recordCount)) : null,
         status: options.status ?? 'completed', source, pendingKey });
     }

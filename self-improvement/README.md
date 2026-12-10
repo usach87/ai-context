@@ -367,8 +367,9 @@ proposal and independently verified improvement do not require a reduction in to
 `task start` defaults to auto mode: a recognized session selects codex; otherwise manual.
 `--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
 ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
-Optional `telemetry.enabled: false` disables collection. Session identity remains required for an
+Optional `telemetry.enabled: false` disables token collection. Session identity remains required for an
 explicit Codex run; independent evaluation still needs comparable, actual sessions and model evidence.
+Explicit evaluation trials may read the root trace for model identity even with token capture disabled.
 Do not start extra sessions solely to obtain token counts.
 
 New reports optionally contain `telemetry: {status, reason}`. `observed` means compatible records
