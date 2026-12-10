@@ -172,8 +172,11 @@ const review = fields({
     status: choice('pass', 'revise', 'fail', 'unknown'), evidenceRefs: list(evidenceRef), notes: text }), 6),
   conclusion: text,
 });
-const trial = fields({ issue, runId, status: execution, totalTokens: nullable(count), criteria: list(outcomeCriterion) });
-const evaluation = fields({
+const trial = value => ({ ...fields({ issue, runId, status: execution, totalTokens: nullable(count), criteria: list(outcomeCriterion) })(value),
+  ...(value.quality ? { quality: fields({ revisionCount: nullable(count), humanInterventions: nullable(count), unresolvedFindings: nullable(count) })(value.quality),
+    outputHash: hex(value.outputHash), changedFiles: count(value.changedFiles) } : {}) });
+const qualityPolicy = fields({ metric: choice('criteria','revisionCount','humanInterventions','unresolvedFindings'), minDelta: count });
+const evaluationCore = fields({
   schemaVersion: choice(1), evaluationId: hex, planId: hex, proposalId: hex, reviewId: hex, snapshotId: hex,
   aiContextVersion: packageVersion, baselineCommit: sha, candidateCommit: sha, independent: bool,
   comparable: bool, candidateMatches: bool, improved: count, regression: bool, incomplete: bool,
@@ -181,12 +184,17 @@ const evaluation = fields({
   rows: list(fields({ taskId: short, kind: choice('target', 'control'), baseline: trial, candidate: trial, notes: text }), 15),
   conclusion: text,
 });
-const evaluationPlan = fields({
+const evaluation = value => ({ ...evaluationCore(value), ...(value.qualityPolicy ? { qualityPolicy: qualityPolicy(value.qualityPolicy) } : {}) });
+const evaluationPlanCore = fields({
   schemaVersion: choice(1), planId: hex, proposalId: hex, reviewId: hex, snapshotId: hex, aiContextVersion: packageVersion,
   baselineCommit: sha, candidateCommit: sha, targetPath: safeText(250), model: short, createdAt: timestamp,
   tasks: list(fields({ id: short, kind: choice('target', 'control'), criteria: list(criterion),
     issues: fields({ baseline: count, candidate: count }) }), 15),
 });
+const evaluationPlan = value => ({ ...evaluationPlanCore(value), ...(value.hardening ? { hardening: fields({
+  metric: choice('criteria','revisionCount','humanInterventions','unresolvedFindings'), minDelta: count,
+  runtimeHash: hex, treeHashes: fields({ baseline: hex, candidate: hex }), contextFiles: list(safeText(250),100),
+})(value.hardening) } : {}) });
 function activation(value) {
   const stage = pattern(/^(?:decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rollback-decision-[a-f0-9]{40}|rollback-ready-[a-f0-9]{40}-[0-9]+-[0-9]+|rolled-back)$/)(value.stage);
   // Only an audit observation, never an actual approval/activation receipt.

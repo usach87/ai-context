@@ -10,6 +10,7 @@ import { hash, readProposal, writeImmutable } from '../learning/index.mjs';
 import { readReview, repositoryBaseline } from '../review/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { validateCandidate } from '../activation/candidate.mjs';
+import { makeHardening, validateTrial, qualityMetrics, sessionIdPattern } from './integrity.mjs';
 import { sumUsage } from '../telemetry/codex.mjs';
 
 const commitPattern = /^[a-f0-9]{40}$/;
@@ -93,6 +94,7 @@ function planPayload(state, proposalId, input, cwd, createdAt, planVersion = ver
     instructionHashes: { baseline: instructionsHash(cwd, baseline), candidate: instructionsHash(cwd, candidate) },
     model: text(input.model, 'model', 100), settings: text(input.settings, 'model settings'),
     environment: text(input.environment, 'environment'), createdAt, tasks, tasksHash: hash(tasks),
+    ...(planVersion === version || input.hardening ? { hardening: makeHardening(cwd, baseline, candidate, input, review) } : {}),
   };
 }
 
@@ -174,16 +176,18 @@ function loadRun(state, plan, task, arm, runId) {
   const usage = events.length ? sumUsage(events) : null;
   if (JSON.stringify(usage) !== JSON.stringify(report.usage)) { throw Error('Evaluation usage mismatch'); }
   const total = usage?.total_tokens;
+  const integrity = plan.hardening ? validateTrial(plan, arm, report.experiment) : null;
   return {
     issue, runId, reportHash: hash(raw), eventsHash: hash(eventsText),
     sessionId: report.sessionId, model: report.configuration.model,
     instructionsHash: report.configuration.instructionsHash ?? null,
     status: report.status, criteria: outcome.criteria,
     totalTokens: Number.isSafeInteger(total) && total >= 0 ? total : null,
+    ...(integrity ? { ...integrity, quality: Object.fromEntries(qualityMetrics.map(key => [key, outcome[key]])) } : {}),
   };
 }
 
-function compare(rows, comparable) {
+function compare(rows, comparable, policy) {
   let improved = 0;
   let regression = false;
   let incomplete = !comparable;
@@ -193,13 +197,29 @@ function compare(rows, comparable) {
     for (const [index, before] of baseline.criteria.entries()) {
       const after = candidate.criteria[index];
       if (!known(before.status) || !known(after.status)) { incomplete = true; }
+      if (policy && (before.source === 'agent' || after.source === 'agent')) { incomplete = true; }
       if (after.status === 'failed') { regression = true; }
       if (row.kind === 'control' || before.id === 'regression') {
         if (before.status !== 'passed') { incomplete = true; }
-      } else if (before.status === 'failed' && after.status === 'passed') {
+      } else if ((!policy || policy.metric === 'criteria') && before.status === 'failed' && after.status === 'passed') {
         improved++;
       }
     }
+  }
+  if (policy) {
+    let delta = 0;
+    for (const row of rows) {
+      if (!row.qa.verified) { incomplete = true; }
+      for (const metric of qualityMetrics) {
+        const before = row.baseline.quality[metric], after = row.candidate.quality[metric];
+        if (before !== null && after !== null && after > before) { regression = true; }
+        if (policy.metric !== metric) { continue; }
+        if (before === null || after === null ||
+            row.baseline.criteria.some(criterion => criterion.status !== 'passed')) { incomplete = true; }
+        else if (row.kind === 'target') { delta += before - after; }
+      }
+    }
+    if (policy.metric !== 'criteria') { improved = delta >= policy.minDelta ? delta : 0; }
   }
   return { improved, regression, incomplete,
     verdict: regression ? 'FAILED' : incomplete || improved === 0 ? 'INCONCLUSIVE' : 'PASS_FOR_APPROVAL' };
@@ -222,7 +242,11 @@ function computeEvaluation(state, proposalId, input, cwd) {
   if (byId.size !== plan.tasks.length || plan.tasks.some(task => !byId.has(task.id))) {
     throw Error('Duplicate or missing paired task');
   }
-  const sessions = new Set([evaluatorRef]);
+  if (plan.hardening && (!sessionIdPattern.test(evaluatorRef) ||
+      [plan.hardening.preparerRef, plan.hardening.reviewerRef].includes(evaluatorRef))) {
+    throw Error('Independent QA session UUID must differ from preparer and reviewer');
+  }
+  const sessions = new Set([evaluatorRef, ...(plan.hardening ? [plan.hardening.preparerRef, plan.hardening.reviewerRef] : [])]);
   const ids = new Set();
   const rows = plan.tasks.map(task => {
     const pair = byId.get(task.id);
@@ -233,15 +257,26 @@ function computeEvaluation(state, proposalId, input, cwd) {
       sessions.add(run.sessionId);
       ids.add(run.runId);
     }
-    return { taskId: task.id, kind: task.kind, baseline, candidate, notes: text(pair.notes, 'independent QA notes') };
+    let qa;
+    if (plan.hardening) {
+      const expected = { baselineReportHash: baseline.reportHash, candidateReportHash: candidate.reportHash,
+        baselineOutputHash: baseline.outputHash, candidateOutputHash: candidate.outputHash, verified: pair.qa?.verified };
+      if (typeof expected.verified !== 'boolean' || JSON.stringify(pair.qa) !== JSON.stringify(expected)) {
+        throw Error('Independent QA evidence must bind exact report and output hashes');
+      }
+      qa = expected;
+    }
+    return { taskId: task.id, kind: task.kind, baseline, candidate, notes: text(pair.notes, 'independent QA notes'),
+      ...(qa ? { qa } : {}) };
   });
-  const result = compare(rows, input.independent && input.comparable && input.candidateMatches);
+  const result = compare(rows, input.independent && input.comparable && input.candidateMatches, plan.hardening);
   const payload = {
     schemaVersion: 1, aiContextVersion: plan.aiContextVersion, planId: plan.planId, proposalId, reviewId: plan.reviewId, snapshotId: plan.snapshotId,
     baselineCommit: plan.baselineCommit, candidateCommit: plan.candidateCommit,
     independent: input.independent, comparable: input.comparable, candidateMatches: input.candidateMatches,
     evaluatorRef,
     rows, conclusion: text(input.conclusion, 'evaluation conclusion', 1000), ...result,
+    ...(plan.hardening ? { qualityPolicy: { metric: plan.hardening.metric, minDelta: plan.hardening.minDelta } } : {}),
   };
   return { ...payload, evaluationId: hash(payload) };
 }
@@ -261,7 +296,7 @@ export function readEvaluation(state, proposalId, cwd = process.cwd()) {
   const stored = JSON.parse(asStorage(state).read(path));
   const { planId, independent, comparable, candidateMatches, evaluatorRef, conclusion } = stored;
   const pairs = stored.rows.map(row => ({ taskId: row.taskId, notes: row.notes,
-    baselineRunId: row.baseline.runId, candidateRunId: row.candidate.runId }));
+    baselineRunId: row.baseline.runId, candidateRunId: row.candidate.runId, ...(row.qa ? { qa: row.qa } : {}) }));
   const artifact = computeEvaluation(state, proposalId, {
     planId, independent, comparable, candidateMatches, evaluatorRef, conclusion, pairs,
   }, cwd);
@@ -282,7 +317,23 @@ export function runCli({ root, config, store: state }) {
       result = prepareEvaluation(state, proposalId, {
         candidateCommit: option('candidate'), model: option('model'),
         settings: option('settings'), environment: option('environment'),
+        preparerRef: option('preparer-ref'), metric: option('metric'),
+        minDelta: option('min-delta') === undefined ? undefined : Number(option('min-delta')),
+        contextFiles: option('context-files') ? JSON.parse(readFileSync(option('context-files'), 'utf8')) : [],
       }, root);
+    } else if (action === 'trial-evidence') {
+      const plan = readPlan(state, proposalId, root);
+      const trials = runStateFor(state, plan.planId);
+      result = { planId: plan.planId, pairs: plan.tasks.map(task => {
+        const row = { taskId: task.id };
+        for (const arm of ['baseline','candidate']) {
+          const prefix = 'issue-' + task.issues[arm] + '-run-';
+          const names = trials.list('reports').filter(name => name.startsWith(prefix) && name.endsWith('.json'));
+          if (names.length !== 1) { throw Error('Expected exactly one archived trial per arm'); }
+          row[arm] = loadRun(state, plan, task, arm, names[0].slice(prefix.length,-5));
+        }
+        return row;
+      }) };
     } else if (action === 'record') {
       const file = option('result');
       if (!file) { throw Error('Use --result=/path/to/result.json'); }
@@ -292,7 +343,8 @@ export function runCli({ root, config, store: state }) {
       result = readEvaluation(state, proposalId, root);
     } else {
       throw Error('Use prepare --proposal=ID --candidate=SHA --model=NAME --settings=TEXT --environment=TEXT ' +
-        'or record --proposal=ID --result=FILE, or inspect --proposal=ID');
+        '--preparer-ref=UUID [--metric=criteria|revisionCount|humanInterventions|unresolvedFindings] ' +
+        'or trial-evidence|inspect --proposal=ID, or record --proposal=ID --result=FILE');
     }
     process.stdout.write(JSON.stringify(result) + '\n');
   } catch (error) {
