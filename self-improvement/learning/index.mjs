@@ -54,7 +54,8 @@ function compactFeedback(event) {
   const base = { ref: `feedback:${event.id}`, type: compact(event.type), source: compact(event.source),
     status: compact(event.status), observedAt: compact(event.observedAt), recordedAt: compact(event.recordedAt) };
   if (event.source === 'github') {
-    return { ...base, pr: { number: count(event.data?.pr?.number), headSha: compact(event.data?.pr?.headSha) },
+    return { ...base, pr: { number: count(event.data?.pr?.number), headSha: compact(event.data?.pr?.headSha),
+      ...(event.data?.pr?.reportChecksum ? { codeTreeHash: event.data.pr.codeTreeHash } : {}) },
       checks: limited(array(event.data?.checks), check => ({
         name: compact(check.name), result: compact(check.result),
       })),
@@ -87,6 +88,7 @@ function compactReport(report, digest, feedback) {
     revisionCount: count(outcome.revisionCount), humanInterventions: count(outcome.humanInterventions),
     unresolvedFindings: count(outcome.unresolvedFindings), totalTokens: count(report.usage?.total_tokens),
     ...(report.telemetry ? { telemetry: report.telemetry } : {}),
+    ...(report.codeEvidence ? { codeEvidence: report.codeEvidence } : {}),
     delegations: limited(array(report.delegations), item => ({ role: compact(item.role), scope: compact(item.scope), result: compact(item.result) })),
     findings: limited(report.findings, item => ({ id: compact(item.id), role: compact(item.role),
       summary: compact(item.summary) })),

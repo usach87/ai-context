@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
+import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
 import { taskKey } from '../identity.mjs';
 import { version } from '../version.mjs';
 import { normalizeTask, normalizeOutcome, readArchivedRun } from '../reporting/report-v2.mjs';
@@ -254,6 +255,10 @@ export class LifecycleManager {
       const entries = this.entries(run);
       if (this.previewId(entries) !== run.previewId) { throw Error('Artifact content changed; preview and export again'); }
       const storage = new ProjectStorage(this.project);
+      const evidence = entries.find(item => item.entry.kind === 'report').entry.record.codeEvidence;
+      if (evidence && captureCodeEvidence(this.root)?.treeHash !== evidence.treeHash) {
+        throw Error('Code changed after task finish; record a new run for revised code');
+      }
       const result = storage.validate({ base, requireReport: true });
       const { contents } = storage.read();
       for (const { key, content } of entries) {

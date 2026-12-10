@@ -104,6 +104,7 @@ function report(value) {
     checks: list(fields({ name: short, result: text })),
     decisions: list(fields({ findingId: short, status: choice('accepted', 'rejected', 'needs-investigation', 'escalated'), reason: text })),
   })({ ...value, usageByRole: value.usageByRole ?? { root: null, subagents: null } });
+  if (value.codeEvidence !== undefined) { clean.codeEvidence = fields({ commit: sha, treeHash: hex })(value.codeEvidence); }
   if (value.telemetry !== undefined) {
     clean.telemetry = fields({ status: choice('observed', 'unavailable', 'disabled'),
       reason: nullable(choice('configured-off', 'manual-mode', 'trace-missing', 'trace-ambiguous', 'trace-unreadable', 'trace-changed', 'scan-limit', 'no-events')) })(value.telemetry);
@@ -136,7 +137,13 @@ function feedback(value) {
   const github = ['pr-state', 'ci', 'review'].includes(type);
   const source = choice(...(github ? ['github'] : type === 'user-feedback' ? ['user'] : ['user', 'agent']))(value.source);
   const data = github ? fields({
-    pr: fields({ number: count, headSha: sha }),
+    pr: input => {
+      const base = fields({ number: count, headSha: sha })(input);
+      if (input.reportChecksum === undefined && input.codeTreeHash === undefined && input.repository === undefined) { return base; }
+      if (!base.number) { throw Error('Invalid bound PR number'); }
+      return { ...base, repository: pattern(/^[\\w.-]+\\/[\\w.-]+$/)(input.repository),
+        codeTreeHash: hex(input.codeTreeHash), reportChecksum: hex(input.reportChecksum) };
+    },
     ...(type === 'ci' ? { checks: list(fields({ name: short, result: choice('passed', 'failed', 'pending', 'skipped', 'unknown') })) } : {}),
     ...(type === 'review' ? { reviews: list(fields({ state: choice('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'),
       commitSha: nullable(sha) })) } : {}),
@@ -229,12 +236,27 @@ function retrospective(value) {
 }
 export function validateRetrospectiveLinks(records) {
   const runs = new Set(), feedback = new Map(), proposals = new Map(), retrospectives = [];
+  const reportEntries = new Map(), boundPrs = new Map(), boundFeedback = [];
   const ref = record => 'run:' + record.issue + ':' + record.runId;
   for (const { kind, record } of records.values()) {
     if (kind === 'report') { runs.add(ref(record)); }
     else if (kind === 'feedback') { feedback.set('feedback:' + record.id, ref(record)); }
     else if (kind === 'proposal') { proposals.set(record.proposalId, record.snapshotId); }
     else if (kind === 'retrospective') { retrospectives.push(record); }
+  }
+  for (const entry of records.values()) {
+    if (entry.kind === 'report') { reportEntries.set(ref(entry.record), entry); }
+    if (entry.kind === 'feedback' && entry.record.data?.pr?.reportChecksum) { boundFeedback.push(entry.record); }
+  }
+  for (const record of boundFeedback) {
+    const pr = record.data.pr;
+    const parent = reportEntries.get(ref(record));
+    const { id, recordedAt, ...payload } = record;
+    if (parent?.checksum !== pr.reportChecksum || parent.record.codeEvidence?.treeHash !== pr.codeTreeHash ||
+        digest(JSON.stringify(payload)) !== id) { throw Error('Invalid shared feedback binding'); }
+    const target = pr.repository + '#' + pr.number;
+    if (boundPrs.has(record.runId) && boundPrs.get(record.runId) !== target) { throw Error('Conflicting shared PR binding'); }
+    boundPrs.set(record.runId, target);
   }
   for (const parent of feedback.values()) {
     if (!runs.has(parent)) { throw Error('Project feedback has no matching report'); }

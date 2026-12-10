@@ -103,9 +103,33 @@ function option(name) {
   return process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
-export function runCli({ root, config, store: state }) {
+export async function runCli(project) {
+  const { root, config, store: state } = project;
   try {
     const action = process.argv[2];
+    if (['pending','collect','sync-pending','record-shared','preview','export'].includes(action)) {
+      const allowed = { pending: ['limit'], collect: ['pr','head-sha'], 'sync-pending': ['limit'],
+        'record-shared': ['issue','task-id','run-id','event'], preview: ['batch'], export: ['batch'] };
+      const seen = new Set();
+      for (const arg of process.argv.slice(3)) {
+        const match = /^--([a-z-]+)=(.+)$/.exec(arg);
+        if (!match || !allowed[action].includes(match[1]) || seen.has(match[1])) { throw Error('Invalid feedback option'); }
+        seen.add(match[1]);
+      }
+      const shared = await import('./project.mjs');
+      const limit = option('limit') === undefined ? undefined : Number(option('limit'));
+      let result;
+      if (action === 'pending') { result = shared.pending(project, limit); }
+      else if (action === 'sync-pending') { result = shared.syncPending(project, limit); }
+      else if (action === 'collect') { result = shared.collectPr(project, Number(option('pr')), option('head-sha')); }
+      else if (action === 'record-shared') {
+        if (!option('event')) { throw Error('Use --event=/path/to/feedback.json'); }
+        result = shared.recordShared(project, cliTaskKey(option('issue'), option('task-id')),
+          option('run-id'), JSON.parse(readFileSync(option('event'), 'utf8')));
+      } else { result = shared[action === 'preview' ? 'previewBatch' : 'exportBatch'](project, option('batch')); }
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
     const issue = cliTaskKey(option('issue'), option('task-id'));
     const runId = option('run-id');
     requireRun(state, issue, runId);
