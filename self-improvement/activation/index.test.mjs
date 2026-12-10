@@ -6,14 +6,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { openProject } from '../config.mjs';
+import { ProjectStorage } from '../storage/project-storage.mjs';
+import { LifecycleManager } from '../lifecycle/manager.mjs';
+import { validateCandidate } from './candidate.mjs';
+import { createRecord } from '../storage/project-records.mjs';
 import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
 import { prepareEvaluation, recordEvaluation, taskInput } from '../evaluation/index.mjs';
 import { preview, recordDecision, linkPr, readyToMerge, recordActivation, prepareRollback,
-  recordRollback, cancelApproval, history } from './index.mjs';
+  recordRollback, previewRollback, approveRollback, readyRollback, cancelApproval, history } from './index.mjs';
 
-function fixture(t, reviewStatus = 'pass') {
+function fixture(t, reviewStatus = 'pass', shared = false) {
   const state = mkdtempSync(join(tmpdir(), 'example-eval-state-'));
   const cwd = mkdtempSync(join(tmpdir(), 'example-eval-repo-'));
   t.after(() => {
@@ -30,7 +35,7 @@ function fixture(t, reviewStatus = 'pass') {
   mkdirSync(controlDir, { recursive: true });
   writeFileSync(join(cwd, 'ai-context.config.json'), JSON.stringify({
     projectId: 'fixture-project', modules: { selfImprovement: true },
-    storage: { local: { path: state } },
+    storage: { local: { path: state }, ...(shared ? { project: { enabled: true, acknowledgeGitHistory: true } } : {}) },
     evaluation: { controlsPath: 'evaluation-controls/controls.json' },
     github: { repository: 'example-org/example-project', baseBranch: 'main',
       workflow: '.github/workflows/ci.yml', requiredJobs: ['Lint', 'Tests', 'Security'] },
@@ -39,6 +44,7 @@ function fixture(t, reviewStatus = 'pass') {
   writeFileSync(join(controlDir, 'controls.json'), controls);
   mkdirSync(join(cwd, 'tests'));
   writeFileSync(join(cwd, 'tests/regression.test.mjs'), 'baseline\n');
+  if (shared) { new ProjectStorage(openProject(cwd)).init(); }
   git('add', '.');
   git('commit', '-qm', 'baseline');
   const baseline = git('rev-parse', 'HEAD');
@@ -67,14 +73,37 @@ function fixture(t, reviewStatus = 'pass') {
   const variant = mkdtempSync(join(tmpdir(), 'example-eval-candidate-'));
   t.after(() => rmSync(variant, { recursive: true, force: true }));
   git('worktree', 'add', '--detach', variant, baseline);
-  writeFileSync(join(variant, 'tests/regression.test.mjs'), 'candidate\n');
   const childGit = (...args) => execFileSync('git', args, { cwd: variant, encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  if (shared) { childGit('checkout', '-qb', 'learning-candidate'); }
+  const preparation = shared ? beginPreparation(variant, 'prepare-candidate') : null;
+  writeFileSync(join(variant, 'tests/regression.test.mjs'), 'candidate\n');
   childGit('add', '.');
   childGit('commit', '-qm', 'candidate');
+  const code = childGit('rev-parse', 'HEAD');
+  const report = shared ? finishPreparation(preparation, baseline, childGit) : null;
   const candidateCommit = childGit('rev-parse', 'HEAD');
   const options = { candidateCommit, model: 'test-model', settings: 'same settings', environment: 'isolated fixtures' };
-  return { state, cwd, git, childGit, variant, baseline, proposal, options };
+  return { state, cwd, git, childGit, variant, baseline, proposal, options, code, report, shared };
+}
+
+function beginPreparation(cwd, id) {
+  const manager = new LifecycleManager(openProject(cwd));
+  const { runId } = manager.start({ issue: 'task-' + id, mode: 'manual', task: {
+    category: 'learning-preparation', complexity: 'small',
+    acceptanceCriteria: [{ id: 'scope', description: 'Fixture target validated' }],
+  } });
+  return { manager, runId };
+}
+function finishPreparation({ manager, runId }, base, git) {
+  manager.finish(runId, { summary: 'Prepared reviewed fixture', details: { outcome: {
+    criteria: [{ id: 'scope', status: 'passed', source: 'test', evidence: 'Fixture check passed' }],
+  } } });
+  const preview = manager.preview(runId);
+  manager.export(runId, preview.previewId);
+  manager.validate(runId, base);
+  git('add', '.ai-context'); git('commit', '-qm', 'Preparation report');
+  return preview.artifacts.find(item => item.kind === 'report');
 }
 
 function preparePlan(f) {
@@ -158,8 +187,8 @@ function ghFixture(f) {
   return remote;
 }
 
-function evaluated(t) {
-  const f = fixture(t);
+function evaluated(t, shared = false) {
+  const f = fixture(t, 'pass', shared);
   const { input } = trials(f);
   assert.equal(record(f, input).artifact.verdict, 'PASS_FOR_APPROVAL');
   return { ...f, remote: ghFixture(f) };
@@ -234,6 +263,22 @@ test('rejects denied approval, changed main, wrong PR head, incomplete CI and mi
   assert.throws(() => call(f, recordActivation));
 });
 
+function rollbackPR(f, base, head) {
+  f.remote.pr = { ...f.remote.pr, number: 43, head: { ...f.remote.pr.head, sha: head },
+    base: { ...f.remote.pr.base, sha: base }, html_url: 'https://github.com/' + repository + '/pull/43',
+    state: 'open', merged: false, merged_at: null, merge_commit_sha: null,
+    created_at: new Date(Date.now() + 2000).toISOString() };
+  f.remote.run = { ...f.remote.run, id: 21, head_sha: head, updated_at: new Date().toISOString(),
+    pull_requests: [{ number: 43, base: { ref: 'main', sha: base, repo: { id: 8 } },
+      head: { sha: head, repo: { id: 8 } } }] };
+}
+function mergeRollback(f, merge) {
+  f.remote.pr.state = 'closed'; f.remote.pr.merged = true;
+  f.remote.pr.merge_commit_sha = merge;
+  f.remote.pr.merged_at = new Date(Date.now() + 15000).toISOString();
+  f.remote.main = merge;
+}
+
 test('verified rollback restores only originally evaluated target', t => {
   const f = evaluated(t);
   decide(f);
@@ -247,14 +292,11 @@ test('verified rollback restores only originally evaluated target', t => {
   f.childGit('add', '.');
   f.childGit('commit', '-qm', 'manual revert');
   const rollbackHead = f.childGit('rev-parse', 'HEAD');
-  f.remote.pr = { ...f.remote.pr, number: 43, head: { ...f.remote.pr.head, sha: rollbackHead },
-    html_url: 'https://github.com/' + repository + '/pull/43', merge_commit_sha: rollbackHead,
-    created_at: new Date(Date.now() + 2000).toISOString(),
-    merged_at: new Date(Date.now() + 10000).toISOString() };
-  f.remote.run = { ...f.remote.run, head_sha: rollbackHead, pull_requests: [{ number: 43,
-    base: { ref: 'main', sha: f.options.candidateCommit, repo: { id: 8 } },
-    head: { sha: rollbackHead, repo: { id: 8 } } }] };
-  f.remote.main = rollbackHead;
+  assert.throws(() => call(f, approveRollback, rollbackHead, 'APPROVE'), /Exact manual/);
+  call(f, approveRollback, rollbackHead, 'APPROVE ROLLBACK ' + rollbackHead);
+  rollbackPR(f, f.options.candidateCommit, rollbackHead);
+  call(f, readyRollback, 43, rollbackHead);
+  mergeRollback(f, rollbackHead);
   const rollback = call(f, recordRollback, 43, rollbackHead);
   assert.equal(rollback.stage, 'rolled-back');
   assert.equal(rollback.data.activationId, activation.eventId);
@@ -274,4 +316,81 @@ test('cancel is explicit and permanent; open PR must be manually closed', t => {
   assert.throws(() => call(f, readyToMerge), /cancelled/);
   assert.throws(() => decide(f), /cancelled/);
   assert.equal(history(f.state, f.proposal.proposalId, f.cwd).events.length, 3);
+});
+
+
+test('shared candidate completes evaluation, exact-head CI, merge, monitoring receipts and rollback without history loss', t => {
+  const f = evaluated(t, true);
+  const head = f.options.candidateCommit;
+  const candidate = validateCandidate(f.cwd, f.baseline, head, f.proposal.targetPath);
+  assert.equal(candidate.code, f.code);
+  assert.equal(candidate.reports.length, 1);
+  assert.throws(() => validateCandidate(f.cwd, f.baseline, f.code, f.proposal.targetPath), /direct child/);
+  assert.equal(new ProjectStorage(openProject(f.variant)).validate({ base: f.baseline, head,
+    committed: true, requireBoundReport: true }).newReports, 1);
+  assert.equal(call(f, preview).candidate.reports[0].checksum, f.report.checksum);
+  assert.throws(() => call(f, recordDecision, 'APPROVED', 'APPROVE ' + f.code), /Exact manual/);
+  decide(f); call(f, linkPr, 42); call(f, readyToMerge);
+  // Actual squash commit on a separate worktree, not a simulated fast-forward.
+  f.childGit('checkout', '--detach', f.baseline);
+  f.childGit('merge', '--squash', head); f.childGit('commit', '-qm', 'Approved squash');
+  const merge = f.childGit('rev-parse', 'HEAD');
+  merged(f); f.remote.main = merge; f.remote.pr.merge_commit_sha = merge;
+  const activation = call(f, recordActivation);
+  assert.equal(activation.data.mergeCommit, merge);
+  const prep = call(f, prepareRollback);
+  assert.equal(prep.data.main, merge);
+  f.childGit('checkout', '-qb', 'learning-rollback');
+  const report = beginPreparation(f.variant, 'prepare-rollback');
+  writeFileSync(join(f.variant, f.proposal.targetPath), 'baseline\n');
+  f.childGit('add', f.proposal.targetPath); f.childGit('commit', '-qm', 'Restore original target');
+  finishPreparation(report, merge, f.childGit);
+  const rollbackHead = f.childGit('rev-parse', 'HEAD');
+  assert.equal(new ProjectStorage(openProject(f.variant)).validate({ base: merge, head: rollbackHead,
+    committed: true, requireBoundReport: true }).newReports, 1);
+  assert.equal(call(f, previewRollback, rollbackHead).candidate.baseline, merge);
+  rollbackPR(f, merge, rollbackHead);
+  assert.throws(() => call(f, readyRollback, 43, rollbackHead));
+  call(f, approveRollback, rollbackHead, 'APPROVE ROLLBACK ' + rollbackHead);
+  f.remote.jobs[0].conclusion = 'failure';
+  assert.throws(() => call(f, readyRollback, 43, rollbackHead), /Required CI/);
+  f.remote.jobs[0].conclusion = 'success';
+  call(f, readyRollback, 43, rollbackHead);
+  // Actual merge commit retains both commits and the approved full tree.
+  f.childGit('checkout', '--detach', merge);
+  f.childGit('merge', '--no-ff', '-m', 'Approved rollback', rollbackHead);
+  const rollbackMerge = f.childGit('rev-parse', 'HEAD');
+  mergeRollback(f, rollbackMerge);
+  const reverted = call(f, recordRollback, 43, rollbackHead);
+  assert.equal(reverted.data.mergeCommit, rollbackMerge);
+  assert.ok(reverted.data.decisionId && reverted.data.readyId);
+  const records = new ProjectStorage(openProject(f.variant)).read().records;
+  assert.equal([...records.values()].filter(x => x.kind === 'report').length, 2);
+  assert.equal(records.get(f.report.path.slice('.ai-context/'.length)).checksum, f.report.checksum);
+  assert.equal(readFileSync(join(f.variant, f.proposal.targetPath), 'utf8'), 'baseline\n');
+});
+
+test('shared validator rejects extra content, stale evidence, historical modifications and protected paths', t => {
+  const f = fixture(t, 'pass', true);
+  const target = f.proposal.targetPath, head = f.options.candidateCommit;
+  const validate = sha => validateCandidate(f.cwd, f.baseline, sha, target);
+  for (const protectedPath of ['scripts/validation/guard.mjs', '.github/workflows/ci.yml',
+    'evaluation-controls/controls.json', 'package.json', '.codex/config.toml']) {
+    assert.throws(() => validateCandidate(f.cwd, f.baseline, head, protectedPath), /Protected/);
+  }
+  // Make an alternative evidence commit with an unrelated content change.
+  writeFileSync(join(f.variant, 'outside.txt'), 'extra');
+  f.childGit('add', '.'); f.childGit('commit', '--amend', '-qm', 'Invalid mixed evidence');
+  assert.throws(() => validate(f.childGit('rev-parse', 'HEAD')), /Evidence commit/);
+  f.childGit('checkout', '--detach', head);
+  const record = f.report.record;
+  const invalid = createRecord('fixture-project', 'report', { ...record,
+    codeEvidence: { ...record.codeEvidence, treeHash: '0'.repeat(64) } });
+  writeFileSync(join(f.variant, '.ai-context', invalid.key), invalid.content);
+  f.childGit('add', '.'); f.childGit('commit', '--amend', '-qm', 'Wrong bound report');
+  assert.throws(() => validate(f.childGit('rev-parse', 'HEAD')), /match candidate code/);
+  f.childGit('checkout', '--detach', head);
+  writeFileSync(join(f.variant, '.ai-context/manifest.json'), '{}\n');
+  f.childGit('add', '.'); f.childGit('commit', '--amend', '-qm', 'Changed manifest');
+  assert.throws(() => validate(f.childGit('rev-parse', 'HEAD')), /Evidence commit/);
 });
