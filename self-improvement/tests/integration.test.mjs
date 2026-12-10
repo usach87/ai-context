@@ -32,7 +32,9 @@ test('packed npm package installs, initializes safely, records local tasks, isol
     'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md',
     'self-improvement/lifecycle/manager.mjs', 'self-improvement/lifecycle/index.mjs', 'self-improvement/lifecycle/README.ru.md',
     'self-improvement/triggers/engine.mjs', 'self-improvement/triggers/base.mjs', 'self-improvement/triggers/policy.mjs',
-    'self-improvement/triggers/index.mjs', 'self-improvement/triggers/README.ru.md']) {
+    'self-improvement/triggers/index.mjs', 'self-improvement/triggers/README.ru.md',
+    'self-improvement/feedback/project.mjs', 'self-improvement/feedback/code-evidence.mjs',
+    'self-improvement/feedback/README.md', 'self-improvement/feedback/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   assert.ok(packed.files.every(file => !/storage\/(?:github|sync|remote-config)\.mjs$/.test(file.path)));
