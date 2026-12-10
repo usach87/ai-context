@@ -490,9 +490,28 @@ test('shared monitoring measures only merged evidence, binds activation, exports
   assert.equal(observed.post.metrics.ciFailure.known,1);
   assert.equal(observed.excluded.unboundGithubFeedback,1);
   assert.equal(observed.selected.post.find(x=>x.runId===r.record.runId).feedbackIds.length,2);
-  // Two historical snapshots remain readable without local gates.
   storage.write(prepareExport(baselineProject,{artifact:'learning/monitoring/results/'+observed.resultId+'.json'}));
-  f.childGit('add','.ai-context');f.childGit('commit','-qm','Monitor result');moveRef();
+  const second=entries.find(item=>item.entry.record.issue==='task-post-1').entry;
+  const regression={...feedback,issue:second.record.issue,runId:second.record.runId,type:'regression',source:'user',
+    status:'confirmed',data:{note:'Confirmed fixture regression',reference:'Explicit observation'}};
+  storage.write([createRecord('fixture-project','feedback',{...regression,id:digest(JSON.stringify(regression))})]);
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Confirmed regression observation');moveRef();
+  const confirmed=measure();
+  assert.equal(confirmed.status,'INSUFFICIENT_DATA');
+  assert.equal(confirmed.recommendation,'REVIEW_CONFIRMED_REGRESSIONS');
+  assert.equal(confirmed.post.confirmedRegressionIssues,1);
+  storage.write(prepareExport(baselineProject,{artifact:'learning/monitoring/results/'+confirmed.resultId+'.json'}));
+  const negative={...feedback,issue:second.record.issue,runId:second.record.runId,status:'rejected'};
+  storage.write([createRecord('fixture-project','feedback',{...negative,id:digest(JSON.stringify(negative))})]);
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Negative user feedback');moveRef();
+  const degraded=measure();
+  assert.equal(degraded.status,'DEGRADED');
+  assert.equal(degraded.recommendation,'REVIEW_AND_CONSIDER_MANUAL_ROLLBACK');
+  assert.equal(degraded.post.metrics.success.mean,0.6);
+  assert.equal(degraded.rolledBack,false);
+  assert.equal(f.remote.main,merge,'monitor never changes remote main');
+  storage.write(prepareExport(baselineProject,{artifact:'learning/monitoring/results/'+degraded.resultId+'.json'}));
+  f.childGit('add','.ai-context');f.childGit('commit','-qm','Monitor results');moveRef();
   const clone=mkdtempSync(join(tmpdir(),'shared-monitor-clone-'));
   const cloneState=mkdtempSync(join(tmpdir(),'shared-monitor-state-'));
   t.after(()=>{rmSync(clone,{recursive:true,force:true});rmSync(cloneState,{recursive:true,force:true});});
@@ -507,7 +526,7 @@ test('shared monitoring measures only merged evidence, binds activation, exports
   writeFileSync(join(clone,'ai-context.config.json'),json(config));
   const cloneProject=openProject(clone);
   const history=monitoringHistory(cloneProject,f.proposal.proposalId);
-  assert.equal(history.total,2);assert.equal(history.authorizationImported,false);
+  assert.equal(history.total,4);assert.equal(history.authorizationImported,false);
   assert.equal(cloneProject.store.exists('learning/activation'),false);
   assert.throws(()=>measureMonitoring(cloneProject.store,f.proposal.proposalId,clone),/ENOENT|clean|Verified|proposal/i);
   // Missing activation in the selected base must not silently fall back to local reports.
