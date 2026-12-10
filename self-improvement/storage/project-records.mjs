@@ -141,7 +141,7 @@ function feedback(value) {
       const base = fields({ number: count, headSha: sha })(input);
       if (input.reportChecksum === undefined && input.codeTreeHash === undefined && input.repository === undefined) { return base; }
       if (!base.number) { throw Error('Invalid bound PR number'); }
-      return { ...base, repository: pattern(/^[\\w.-]+\\/[\\w.-]+$/)(input.repository),
+      return { ...base, repository: pattern(/^[\w.-]+\/[\w.-]+$/)(input.repository),
         codeTreeHash: hex(input.codeTreeHash), reportChecksum: hex(input.reportChecksum) };
     },
     ...(type === 'ci' ? { checks: list(fields({ name: short, result: choice('passed', 'failed', 'pending', 'skipped', 'unknown') })) } : {}),
