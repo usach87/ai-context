@@ -287,9 +287,28 @@ export async function runCli({ root, config, store: state }) {
   try {
     const action = process.argv[2];
     if (action === 'prepare') {
-      const shared = config.storage.project?.enabled ? new (await import('../storage/project-storage.mjs')).ProjectStorage({ root, config }).evidence() : null;
-      const { snapshot, path } = prepare(state, option('limit') ? Number(option('limit')) : 20, shared);
-      const result = { snapshotId: snapshot.snapshotId, path, coverage: snapshot.coverage };
+      const limit = option('limit') ? Number(option('limit')) : 20;
+      const project = { root, config, store: state };
+      let shared = null, sourceCommit;
+      if (config.storage.project?.enabled) {
+        const { readCommittedRecords } = await import('../triggers/base.mjs');
+        const { execFileSync } = await import('node:child_process');
+        const { committedEvidence } = await import('./portable.mjs');
+        sourceCommit = execFileSync('git', ['rev-parse','HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+        // Retain the existing clean shared-evidence precondition, then bind the exact commit.
+        new (await import('../storage/project-storage.mjs')).ProjectStorage(project).evidence();
+        // Read only committed records, never overlay unreviewed working-tree artifacts.
+        shared = committedEvidence(readCommittedRecords(root, config.projectId, sourceCommit).records);
+      }
+      const { snapshot, path } = prepare(state, limit, shared);
+      const recipe = shared ? (await import('./portable.mjs')).saveRecipe(project, snapshot, sourceCommit, 'head', limit) : {};
+      const result = { snapshotId: snapshot.snapshotId, path, coverage: snapshot.coverage, ...recipe };
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } else if (['status','restore'].includes(action)) {
+      const { portableStatus, restoreProposal } = await import('./portable.mjs');
+      const project = { root, config, store: state };
+      const result = action === 'status' ? portableStatus(project, option('proposal')) :
+        restoreProposal(project, option('proposal'), option('recipe'));
       process.stdout.write(JSON.stringify(result) + '\n');
     } else if (action === 'propose') {
       const path = option('proposal');
@@ -297,7 +316,7 @@ export async function runCli({ root, config, store: state }) {
       const result = saveProposal(state, option('snapshot'), JSON.parse(readFileSync(path, 'utf8')));
       process.stdout.write(JSON.stringify({ proposalId: result.artifact.proposalId, path: result.path }) + '\n');
     } else {
-      throw Error('Use prepare [--limit=20] or propose --snapshot=ID --proposal=/path/to/proposal.json');
+      throw Error('Use prepare [--limit=20] or propose --snapshot=ID --proposal=/path/to/proposal.json, status|restore --proposal=ID [--recipe=ID]');
     }
   } catch (error) {
     process.stderr.write('ai-context:learning: ' + (error instanceof SyntaxError ? 'Invalid JSON' : error.message) + '\n');

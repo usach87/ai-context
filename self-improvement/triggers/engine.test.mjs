@@ -191,10 +191,22 @@ test('proposal-linked retrospective validates local snapshot and requires export
     outcome: 'PROPOSALS', summary: 'One scoped test proposal.', proposalIds: [artifact.proposalId],
   });
   assert.throws(() => publish(f, result), /missing report, feedback or proposal/);
+  f.storage.write(prepareExport(f.project, { artifact: p.artifact }));
   f.storage.write(prepareExport(f.project, { artifact: 'learning/proposals/' + artifact.proposalId + '.json' }));
   publish(f, result); commit(f.root, 'Retrospective and proposal');
   assert.equal(check(f.project).status, 'NOT_READY');
   assert.equal(history(f.project).retrospectives[0].outcome, 'PROPOSALS');
+  const clone = join(f.temp, 'portable-trigger-clone');
+  git(f.temp, 'clone', '-q', '--no-hardlinks', f.root, clone);
+  writeFileSync(join(clone, 'ai-context.config.json'), json({ ...f.config, storage: {
+    ...f.config.storage, local: { path: join(f.temp, 'trigger-clone-local') } } }));
+  const restored = cmd(clone, 'learning', 'restore', '--proposal=' + artifact.proposalId);
+  const project = openProject(clone);
+  assert.equal(restored.snapshotId, snapshot.snapshotId);
+  assert.deepEqual(readSnapshot(project.store, snapshot.snapshotId), snapshot);
+  assert.equal(project.store.exists('learning/trigger-preparations'), false);
+  assert.equal(project.store.exists('learning/reviews'), false);
+  assert.equal(cmd(clone, 'trigger', 'check').status, 'NOT_READY');
 });
 test('stale base, unsafe text, dangling or tampered retrospective cannot consume evidence', t => {
   const f = fixture(t, { taskVolume: { minNewTasks: 1 } });

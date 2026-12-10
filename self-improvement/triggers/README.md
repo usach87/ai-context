@@ -112,3 +112,5 @@ once (identical retry is safe). Separate agents can still prepare overlapping
 retrospectives before either PR merges; coordinate through normal PR review.
 There is no distributed exactly-once guarantee. A committed result with no
 proposals also consumes coverage. A failed/incomplete analysis must not be recorded.
+
+Since v0.4.5 trigger prepare returns a snapshot recipe artifact. Preview/export it before proposals and retrospective. The recipe reconstructs the exact trigger-selected evidence from the historical base; no trigger preparation or local gate state is imported. [Guide](../learning/README.md).

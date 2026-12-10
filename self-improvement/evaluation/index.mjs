@@ -10,7 +10,7 @@ import { hash, readProposal, writeImmutable } from '../learning/index.mjs';
 import { readReview, repositoryBaseline } from '../review/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { validateCandidate } from '../activation/candidate.mjs';
-import { makeHardening, validateTrial, qualityMetrics, sessionIdPattern } from './integrity.mjs';
+import { makeHardening, validateTrial, verifyTrialOutput, qualityMetrics, sessionIdPattern } from './integrity.mjs';
 import { sumUsage } from '../telemetry/codex.mjs';
 
 const commitPattern = /^[a-f0-9]{40}$/;
@@ -150,7 +150,7 @@ function loadRun(state, plan, task, arm, runId) {
   const raw = trialState.read(path);
   const report = JSON.parse(raw);
   if (report.schemaVersion !== 2 || report.issue !== issue || report.runId !== runId ||
-      report.source !== 'interactive-session' || !sessionPattern.test(report.sessionId ?? '') ||
+      report.source !== 'interactive-session' || !(plan.hardening ? sessionIdPattern : sessionPattern).test(report.sessionId ?? '') ||
       report.configuration?.aiContextVersion !== plan.aiContextVersion ||
       report.configuration?.baseCommit !== plan[arm + 'Commit'] || report.configuration?.model !== plan.model ||
       report.configuration?.instructionsHash !== plan.instructionHashes[arm] ||
@@ -305,6 +305,25 @@ export function readEvaluation(state, proposalId, cwd = process.cwd()) {
   return artifact;
 }
 
+function archivedTrial(state, plan, task, arm) {
+  const trials = runStateFor(state, plan.planId);
+  const prefix = 'issue-' + task.issues[arm] + '-run-';
+  const names = trials.list('reports').filter(name => name.startsWith(prefix) && name.endsWith('.json'));
+  if (names.length !== 1) { throw Error('Expected exactly one archived trial per arm'); }
+  return loadRun(state, plan, task, arm, names[0].slice(prefix.length,-5));
+}
+
+export function verifyOutput(state, proposalId, taskId, arm, worktree, cwd = process.cwd()) {
+  const plan = readPlan(state, proposalId, cwd);
+  const task = plan.tasks.find(item => item.id === taskId);
+  if (!plan.hardening || !task || !['baseline','candidate'].includes(arm) || !worktree) {
+    throw Error('Expected hardened plan, task, arm and preserved worktree');
+  }
+  const run = archivedTrial(state, plan, task, arm);
+  return { planId: plan.planId, taskId, arm, runId: run.runId, reportHash: run.reportHash,
+    ...verifyTrialOutput(worktree, plan, arm, run) };
+}
+
 function option(name) {
   return process.argv.find(arg => arg.startsWith('--' + name + '='))?.slice(name.length + 3);
 }
@@ -324,17 +343,10 @@ export function runCli({ root, config, store: state }) {
       }, root);
     } else if (action === 'trial-evidence') {
       const plan = readPlan(state, proposalId, root);
-      const trials = runStateFor(state, plan.planId);
-      result = { planId: plan.planId, pairs: plan.tasks.map(task => {
-        const row = { taskId: task.id };
-        for (const arm of ['baseline','candidate']) {
-          const prefix = 'issue-' + task.issues[arm] + '-run-';
-          const names = trials.list('reports').filter(name => name.startsWith(prefix) && name.endsWith('.json'));
-          if (names.length !== 1) { throw Error('Expected exactly one archived trial per arm'); }
-          row[arm] = loadRun(state, plan, task, arm, names[0].slice(prefix.length,-5));
-        }
-        return row;
-      }) };
+      result = { planId: plan.planId, pairs: plan.tasks.map(task => ({ taskId: task.id,
+        baseline: archivedTrial(state, plan, task, 'baseline'), candidate: archivedTrial(state, plan, task, 'candidate') })) };
+    } else if (action === 'verify-output') {
+      result = verifyOutput(state, proposalId, option('task'), option('arm'), option('worktree'), root);
     } else if (action === 'record') {
       const file = option('result');
       if (!file) { throw Error('Use --result=/path/to/result.json'); }
@@ -345,7 +357,7 @@ export function runCli({ root, config, store: state }) {
     } else {
       throw Error('Use prepare --proposal=ID --candidate=SHA --model=NAME --settings=TEXT --environment=TEXT ' +
         '--preparer-ref=UUID [--metric=criteria|revisionCount|humanInterventions|unresolvedFindings] ' +
-        'or trial-evidence|inspect --proposal=ID, or record --proposal=ID --result=FILE');
+        'or trial-evidence|inspect --proposal=ID, verify-output --proposal=ID --task=TASK --arm=ARM --worktree=PATH, or record --proposal=ID --result=FILE');
     }
     process.stdout.write(JSON.stringify(result) + '\n');
   } catch (error) {

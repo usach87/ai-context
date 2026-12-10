@@ -49,7 +49,9 @@ report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence
 4. Fresh independent QA who did not implement the candidate or execute the trials checks actual
    outputs, task criteria, report evidence and the full candidate diff against the approved proposal.
    Use evaluation trial-evidence --proposal=ID to inspect exact archived report/output hashes.
-   Compare actual preserved outputs (blind arm labels where feasible), known counts and test evidence.
+   Run evaluation verify-output --proposal=ID --task=TASK_ID --arm=ARM --worktree=PATH for each
+   preserved trial before QA, require exact output match. Compare actual preserved outputs
+   (blind arm labels where feasible), known counts and test evidence.
    Record the actual independent QA session UUID, distinct from preparer, reviewer and trial workers.
    Each pair's qa object binds the four hashes and verified boolean; verified=true only after checking
    outputs, claims, declared runtime settings, dependencies and permissions. The CLI cannot establish

@@ -11,7 +11,10 @@ Learning Agent's preferred verdict. Do not review your own proposal or fabricate
 If independent delegation is unavailable, report INCONCLUSIVE without recording a verdict, so a real
 review can be performed later. A local attestation is not a signature.
 
-1. Root runs `npx --no-install ai-context review prepare --proposal=ID` from a clean repository root.
+1. For a proposal received from Git without local state, run `learning status --proposal=ID`,
+   then `learning restore --proposal=ID` using the installed CLI. This restores only the verified
+   snapshot and proposal, not any old review, evaluation or approval. Perform a fresh review on
+   current baseline. Root runs `npx --no-install ai-context review prepare --proposal=ID` from a clean repository root.
    Never discard local edits to satisfy this precondition. If an existing review is returned, report
    it rather than shopping for a more favorable result.
 2. Reviewer reads the immutable proposal, its bounded snapshot, and current tracked target file,

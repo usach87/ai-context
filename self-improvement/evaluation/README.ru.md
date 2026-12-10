@@ -52,7 +52,14 @@ CLI не может независимо измерить. Описываем и
 npx --no-install ai-context evaluation trial-evidence --proposal=ID
 ```
 
-Получаем идентификаторы, хэши отчётов и результатов, критерии и счётчики. QA изучает сохранённые
+Получаем идентификаторы, хэши отчётов и результатов, критерии и счётчики. До ревью сверяем
+фактическую рабочую копию с архивом для каждого arm каждой задачи:
+
+```sh
+npx --no-install ai-context evaluation verify-output --proposal=ID --task=TASK_ID --arm=candidate --worktree=/absolute/trial/path
+```
+
+Команда только читает и отклоняет изменившийся результат. QA изучает сохранённые
 результаты, желательно вслепую относительно arm, проверяет настройки/зависимости/разрешения,
 фактические проверки, счётчики и scope. evaluatorRef — реальный UUID независимой QA-сессии,
 отличный от preparer, reviewer и worker. Для каждой пары (taskId, baselineRunId, candidateRunId,

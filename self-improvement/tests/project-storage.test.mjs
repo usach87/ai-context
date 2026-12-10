@@ -9,7 +9,9 @@ import { LocalStorage } from '../storage/index.mjs';
 import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
 import { createRecord, digest, json, parseRecord } from '../storage/project-records.mjs';
 import { openProject, validateConfig } from '../config.mjs';
-import { buildSnapshot } from '../learning/index.mjs';
+import { buildSnapshot, readProposal, saveProposal, readSnapshot } from '../learning/index.mjs';
+import { prepareReview, saveReview, checkIds } from '../review/index.mjs';
+import { restoreProposal, portableStatus } from '../learning/portable.mjs';
 import { version } from '../version.mjs';
 
 const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
@@ -290,4 +292,94 @@ test('export all learning stages as sanitized historical records, not gate state
   }
   assert.equal(storage.validate().total, 7);
   assert.equal(storage.validate().counts['monitoring-plan'], 1);
+});
+
+
+test('portable recipe restores exact snapshot and proposal in fresh clone without importing gate state', t => {
+  const f = fixture(t);
+  f.storage.init();
+  writeFileSync(join(f.root, 'AGENTS.md'), 'Run checks.\n');
+  f.storage.write([createRecord('fixture','report',report())]);
+  const source = commit(f.root,'Shared evidence');
+  const prepared = JSON.parse(exec(f.root,'learning','prepare','--limit=20'));
+  const snapshot = readSnapshot(f.project.store,prepared.snapshotId);
+  const { artifact: proposal } = saveProposal(f.project.store,snapshot.snapshotId,{
+    kind:'test',scope:'single-incident',evidenceRefs:[snapshot.runs[0].ref],title:'Test cache',
+    observation:'Duplicate requests',hypothesis:'Regression test detects duplicate requests',
+    uncertainty:'One sample',targetPath:'tests/cache.test.mjs',proposedChange:'Add focused test',
+    expectedEffect:'Detect duplicate requests',risks:'Fixture scope',
+    evaluations:[{task:'Repeat request',criterion:'One request',regression:'Valid response'}],
+  });
+  const recipe = prepareExport(f.project,{artifact:prepared.artifact})[0];
+  assert.equal(recipe.entry.record.sourceCommit,source);
+  assert.ok(recipe.content.length < 3000);
+  assert.doesNotMatch(recipe.content,/Duplicate requests|RAW_|sessionId/);
+  const proposalKey = 'learning/proposals/' + proposal.proposalId + '.json';
+  f.storage.write([recipe,...prepareExport(f.project,{artifact:proposalKey})]);
+  const sharedHead = commit(f.root,'Recipe and proposal');
+  const review = saveReview(f.project.store,proposal.proposalId,{
+    proposalId:proposal.proposalId,snapshotId:snapshot.snapshotId,baselineCommit:sharedHead,
+    independent:true,reviewerRef:'original-reviewer',
+    checks:checkIds.map(id=>({id,status:'pass',notes:'Checked fixture',evidenceRefs:[snapshot.runs[0].ref]})),
+    conclusion:'Verified scope',
+  },f.root);
+  f.storage.write(prepareExport(f.project,{artifact:'learning/reviews/'+proposal.proposalId+'-'+sharedHead+'.json'}));
+  // Late evidence must not alter the historical snapshot.
+  f.storage.write([createRecord('fixture','report',report(secondId,{summary:'New task later'}))]);
+  commit(f.root,'Review observation and new report');
+  const clone=join(f.temp,'portable-clone');
+  git(f.temp,'clone','-q','--no-hardlinks',f.root,clone);
+  const config=configFor(join(f.temp,'portable-local'));
+  writeFileSync(join(clone,'ai-context.config.json'),json(config));
+  git(clone,'config','user.name','Fixture');git(clone,'config','user.email','fixture@example.invalid');
+  const head=commit(clone,'Use separate local state');
+  const project=openProject(clone);
+  const status=JSON.parse(exec(clone,'learning','status','--proposal='+proposal.proposalId));
+  assert.equal(status.localProposal,false);assert.equal(status.localSnapshot,false);
+  assert.equal(status.observations[0].id,review.artifact.reviewId);
+  const restored=JSON.parse(exec(clone,'learning','restore','--proposal='+proposal.proposalId));
+  assert.equal(restored.authorizationImported,false);
+  assert.deepEqual(readSnapshot(project.store,snapshot.snapshotId),snapshot);
+  assert.deepEqual(readProposal(project.store,proposal.proposalId).proposal,proposal);
+  assert.equal(project.store.exists('learning/reviews'),false);
+  assert.equal(project.store.exists('learning/evaluations'),false);
+  assert.equal(project.store.exists('learning/activation'),false);
+  assert.equal(project.store.exists('reports'),false);
+  const next=prepareReview(project.store,proposal.proposalId,clone);
+  assert.equal(next.baselineCommit,head);assert.equal(next.existingReview,null);
+  assert.deepEqual(restoreProposal(project,proposal.proposalId),restored);
+  assert.equal(portableStatus(project,proposal.proposalId).localProposal,true);
+  // An uncommitted edit to the shared recipe cannot change restored evidence.
+  writeFileSync(join(clone,'.ai-context',recipe.key),'{}\n');
+  assert.equal(restoreProposal(project,proposal.proposalId).snapshotId,snapshot.snapshotId);
+  const localKey='learning/proposals/'+proposal.proposalId+'.json';
+  project.store.write(localKey,'{}\n');
+  assert.throws(()=>restoreProposal(project,proposal.proposalId),/Immutable local learning conflict/);
+  assert.equal(project.store.read(localKey),'{}\n');
+});
+
+test('portable recipes reject missing references, wrong digest, and unavailable source ancestry', t => {
+  const f=fixture(t); f.storage.init();
+  f.storage.write([createRecord('fixture','report',report())]);commit(f.root,'Shared evidence');
+  const prep=JSON.parse(exec(f.root,'learning','prepare'));
+  const entry=prepareExport(f.project,{artifact:prep.artifact})[0];
+  const {recipeId,...original}=entry.entry.record;
+  const make=changes=>{const payload={...original,...changes};return createRecord('fixture','snapshot',{...payload,recipeId:digest(JSON.stringify(payload))});};
+  const missing=make({runRefs:['run:task-sample:'+secondId]});
+  assert.throws(()=>f.storage.write([missing]),/missing report or feedback/);
+  assert.throws(()=>createRecord('fixture','snapshot',{...original,recipeId:'0'.repeat(64)}),/Invalid portable snapshot recipe/);
+  const snapshot=readSnapshot(f.project.store,prep.snapshotId);
+  const {artifact:p}=saveProposal(f.project.store,snapshot.snapshotId,{
+    kind:'test',scope:'single-incident',evidenceRefs:[snapshot.runs[0].ref],title:'Test cache',
+    observation:'Duplicate requests',hypothesis:'Test detects issue',uncertainty:'One sample',
+    targetPath:'tests/cache.test.mjs',proposedChange:'Add test',expectedEffect:'Detect issue',
+    risks:'Fixture scope',evaluations:[{task:'Repeat',criterion:'One request',regression:'Valid response'}],
+  });
+  const wrong=make({sourceCommit:'f'.repeat(40)});
+  f.storage.write([wrong,...prepareExport(f.project,{artifact:'learning/proposals/'+p.proposalId+'.json'})]);
+  commit(f.root,'Invalid source observation');
+  assert.throws(()=>restoreProposal(f.project,p.proposalId,wrong.entry.record.recipeId),/Git ancestry/);
+  const wrongLimit=make({limit:1,runRefs:[],feedbackRefs:[]});
+  f.storage.write([wrongLimit]);commit(f.root,'Mismatched selection observation');
+  assert.throws(()=>restoreProposal(f.project,p.proposalId,wrongLimit.entry.record.recipeId),/reconstruction mismatch/);
 });

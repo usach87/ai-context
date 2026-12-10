@@ -242,6 +242,16 @@ function retrospective(value) {
       digest(JSON.stringify(payload)) !== value.retrospectiveId) { throw Error('Invalid retrospective identity or outcome'); }
   return { ...payload, retrospectiveId: hex(value.retrospectiveId) };
 }
+function snapshotRecipe(value) {
+  const payload = fields({ schemaVersion: choice(1), aiContextVersion: pattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/), snapshotId: hex, sourceCommit: sha,
+    mode: choice('head','trigger'), limit: count, runRefs: list(runReference,50),
+    feedbackRefs: list(feedbackReference,600) })(value);
+  if (payload.limit < 1 || payload.limit > 50 || payload.runRefs.length > payload.limit ||
+      new Set(payload.runRefs).size !== payload.runRefs.length ||
+      new Set(payload.feedbackRefs).size !== payload.feedbackRefs.length ||
+      digest(JSON.stringify(payload)) !== value.recipeId) { throw Error('Invalid portable snapshot recipe'); }
+  return { ...payload, recipeId: hex(value.recipeId) };
+}
 export function validateRetrospectiveLinks(records) {
   const runs = new Set(), feedback = new Map(), proposals = new Map(), retrospectives = [];
   const reportEntries = new Map(), boundPrs = new Map(), boundFeedback = [];
@@ -269,8 +279,60 @@ export function validateRetrospectiveLinks(records) {
   for (const parent of feedback.values()) {
     if (!runs.has(parent)) { throw Error('Project feedback has no matching report'); }
   }
+  const recipes = new Map();
+  for (const { kind, record } of records.values()) {
+    if (kind !== 'snapshot') continue;
+    const selected = new Set(record.runRefs);
+    if (record.runRefs.some(ref => !runs.has(ref)) || record.feedbackRefs.some(ref => !selected.has(feedback.get(ref)))) {
+      throw Error('Portable snapshot references missing report or feedback');
+    }
+    const group = recipes.get(record.snapshotId) ?? [];
+    group.push(new Set([...record.runRefs,...record.feedbackRefs])); recipes.set(record.snapshotId,group);
+  }
+  const portable = new Map();
+  for (const { kind, record } of records.values()) {
+    if (kind !== 'proposal' || !recipes.has(record.snapshotId)) continue;
+    const groups = recipes.get(record.snapshotId);
+    if (!groups.some(refs => record.evidenceRefs.every(ref => refs.has(ref)))) {
+      throw Error('Portable proposal evidence does not match snapshot');
+    }
+    portable.set(record.proposalId,record);
+  }
+  // Legacy observations without recipes remain readable. Portable observations must link to their actual parents.
+  const reviews = new Map(), plans = new Map();
+  for (const { kind, record } of records.values()) {
+    if (kind === 'review') reviews.set(record.reviewId,record);
+    if (kind === 'evaluation-plan') plans.set(record.planId,record);
+  }
+  for (const { kind, record } of records.values()) {
+    const proposal = portable.get(record.proposalId);
+    if (!proposal || !['review','evaluation-plan','evaluation'].includes(kind)) continue;
+    if (record.snapshotId !== proposal.snapshotId) throw Error('Portable learning snapshot link mismatch');
+    if (kind === 'review' && !recipes.get(proposal.snapshotId).some(refs =>
+        record.checks.every(check => check.evidenceRefs.every(ref => refs.has(ref))))) {
+      throw Error('Portable review evidence does not match snapshot');
+    }
+    if (kind !== 'review') {
+      const review = reviews.get(record.reviewId);
+      if (!review || review.proposalId !== record.proposalId || review.snapshotId !== record.snapshotId ||
+          review.baselineCommit !== record.baselineCommit || review.verdict !== 'PASS_FOR_EVALUATION') {
+        throw Error('Portable evaluation has no matching review');
+      }
+    }
+    if (kind === 'evaluation') {
+      const plan = plans.get(record.planId);
+      if (!plan || ['proposalId','snapshotId','reviewId','baselineCommit','candidateCommit','aiContextVersion'].some(key => plan[key] !== record[key])) {
+        throw Error('Portable evaluation has no matching plan');
+      }
+    }
+  }
   for (const record of retrospectives) {
     const covered = new Set(record.runRefs);
+    if (recipes.has(record.snapshotId) && !recipes.get(record.snapshotId).some(refs =>
+        refs.size === record.runRefs.length + record.feedbackRefs.length &&
+        [...record.runRefs,...record.feedbackRefs].every(ref => refs.has(ref)))) {
+      throw Error('Portable retrospective coverage does not match snapshot');
+    }
     if (record.runRefs.some(ref => !runs.has(ref)) ||
         record.feedbackRefs.some(ref => !covered.has(feedback.get(ref))) ||
         record.proposalIds.some(id => proposals.get(id) !== record.snapshotId)) {
@@ -279,6 +341,7 @@ export function validateRetrospectiveLinks(records) {
   }
 }
 export const kinds = {
+  snapshot: { dir: 'learning/snapshots', prefix: 'snapshot', key: 'recipeId', normalize: snapshotRecipe },
   retrospective: { dir: 'learning/retrospectives', prefix: 'retrospective', key: 'retrospectiveId', normalize: retrospective },
   report: { dir: 'reports', prefix: 'run', key: 'runId', normalize: report },
   feedback: { dir: 'feedback', prefix: 'event', key: 'id', normalize: feedback },
