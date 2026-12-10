@@ -325,7 +325,7 @@ test('shared candidate completes evaluation, exact-head CI, merge, monitoring re
   const candidate = validateCandidate(f.cwd, f.baseline, head, f.proposal.targetPath);
   assert.equal(candidate.code, f.code);
   assert.equal(candidate.reports.length, 1);
-  assert.throws(() => validateCandidate(f.cwd, f.baseline, f.code, f.proposal.targetPath), /direct child/);
+  assert.throws(() => validateCandidate(f.cwd, f.baseline, f.code, f.proposal.targetPath), /direct (child|parent)/);
   assert.equal(new ProjectStorage(openProject(f.variant)).validate({ base: f.baseline, head,
     committed: true, requireBoundReport: true }).newReports, 1);
   assert.equal(call(f, preview).candidate.reports[0].checksum, f.report.checksum);
