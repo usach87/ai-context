@@ -188,7 +188,7 @@ const evaluationPlan = fields({
     issues: fields({ baseline: count, candidate: count }) }), 15),
 });
 function activation(value) {
-  const stage = pattern(/^(?:decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rolled-back)$/)(value.stage);
+  const stage = pattern(/^(?:decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rollback-decision-[a-f0-9]{40}|rollback-ready-[a-f0-9]{40}-[0-9]+-[0-9]+|rolled-back)$/)(value.stage);
   // Only an audit observation, never an actual approval/activation receipt.
   return { schemaVersion: choice(1)(value.schemaVersion), eventId: hex(value.eventId),
     identity: fields({ proposalId: hex, baselineCommit: sha })(value.identity),

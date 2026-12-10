@@ -22,6 +22,12 @@ export function readBase({ root, config }, policy) {
   if (baseline.projectId !== config.projectId || JSON.stringify(triggerPolicy(baseline)) !== JSON.stringify(policy)) {
     throw Error('Trigger policy must match the committed base configuration; merge policy changes first');
   }
+  return readCommittedRecords(root, config.projectId, commit);
+}
+
+// Read the exact committed evidence tree, without checking out or using working-tree data.
+export function readCommittedRecords(root, id, commit) {
+  if (!sha.test(commit ?? '') || text(root, ['cat-file', '-t', commit]) !== 'commit') { throw Error('Invalid evidence commit'); }
   const algorithm = text(root, ['rev-parse', '--show-object-format']);
   if (!['sha1', 'sha256'].includes(algorithm)) { throw Error('Unsupported Git object format'); }
   const tree = git(root, ['ls-tree', '-r', '-l', '-z', commit, '--', '.ai-context']).toString('utf8');
@@ -53,10 +59,10 @@ export function readBase({ root, config }, policy) {
     const content = raw.toString('utf8');
     if (!Buffer.from(content).equals(raw)) { throw Error('Invalid base artifact UTF-8'); }
     if (key === 'manifest.json') {
-      if (content !== json({ schemaVersion: 1, projectId: projectId(config.projectId) })) {
+      if (content !== json({ schemaVersion: 1, projectId: projectId(id) })) {
         throw Error('Base manifest project mismatch');
       }
-    } else { records.set(key, parseRecord(config.projectId, key, content)); }
+    } else { records.set(key, parseRecord(id, key, content)); }
     offset = end + 2 + size;
   }
   if (offset !== bytes.length) { throw Error('Unexpected trailing base blob data'); }

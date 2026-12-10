@@ -94,6 +94,15 @@ function activationContext(state, proposalId, cwd) {
   if (rollback) {
     const plan = events.find(item => item.eventId === rollback.data.planId && item.stage.startsWith('rollback-plan-'));
     const reverted = rollback.data.mergeCommit;
+    // New rollback receipts require the exact pre-merge approval and readiness chain.
+    if (rollback.data.decisionId || rollback.data.readyId) {
+      const decision = events.find(item => item.eventId === rollback.data.decisionId && item.stage.startsWith('rollback-decision-'));
+      const ready = events.find(item => item.eventId === rollback.data.readyId && item.stage.startsWith('rollback-ready-'));
+      if (!decision || !ready || decision.data.planId !== plan?.eventId || decision.data.head !== rollback.data.head ||
+          ready.data.decisionId !== decision.eventId || ready.data.head !== rollback.data.head ||
+          ready.data.number !== rollback.data.number || JSON.stringify(ready.data.ci) !== JSON.stringify(rollback.data.ci) ||
+          time(ready.data.checkedAt) > time(rollback.data.mergedAt) + 999) { throw Error('Rollback approval chain mismatch'); }
+    }
     if (!plan || plan.data.activationId !== event.eventId || rollback.data.activationId !== event.eventId ||
         !sha.test(reverted) || !sha.test(rollback.data.observedMain) ||
         !ancestor(cwd, mergeCommit, reverted) || !ancestor(cwd, reverted, rollback.data.observedMain) ||
