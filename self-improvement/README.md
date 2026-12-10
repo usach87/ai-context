@@ -11,8 +11,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.3 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.3
+# Once the v0.4.4 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.4
 npx --no-install ai-context init
 ```
 
@@ -227,11 +227,13 @@ Never execute candidate scripts with secrets or production access. Keep the clea
 checkout, trusted installed CLI from that baseline and detached candidate worktree.
 
 ```sh
-npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --model=NAME --settings=TEXT --environment=TEXT
+npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --model=NAME --settings=TEXT --environment=TEXT --preparer-ref=UUID
 ```
 
 The frozen plan contains model, settings/environment, package version, exact commits,
 instruction hashes, target tasks and baseline-owned controls, criteria and numeric trial slots.
+Since v0.4.4 it also freezes content-tree fingerprints, observable runtime, declared context, participant
+references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md).
 For each task, execute two separate fresh Codex sessions, one on the exact baseline and one
 on the exact candidate, identical settings/permissions and criteria, no cross-arm context.
 Use the **trusted baseline CLI by absolute path**, working in the trial worktree.
@@ -240,24 +242,25 @@ Use the task JSON `{ "category": "evaluation:PLAN_ID:TASK_ID", "complexity": nul
 tasks[].issues (local slots, not GitHub Issues):
 
 ```sh
-/path/to/trusted/node_modules/.bin/ai-context report start --issue=SLOT --evaluation-plan=PLAN_ID --task=/tmp/trial.json
-/path/to/trusted/node_modules/.bin/ai-context report finish --issue=SLOT --evaluation-plan=PLAN_ID --summary="Trial result" --details=/tmp/details.json
+/path/to/trusted/node_modules/.bin/ai-context report start --issue=SLOT --evaluation-plan=PLAN_ID --task=/tmp/trial.json --trial-context=/tmp/context.json
+/path/to/trusted/node_modules/.bin/ai-context report finish --issue=SLOT --evaluation-plan=PLAN_ID --summary="Trial result" --details=/tmp/details.json --trial-context=/tmp/context.json
 ```
 
 Trials are stored separately under learning/evaluations/runs/PLAN_ID, not ordinary evidence.
 A fresh independent QA context evaluates actual trial outputs and candidate scope; use false or
 abstain when comparability, independence or scope is not established. No retries to pick winners.
 Evaluation result input contains planId, independent, comparable, candidateMatches (booleans),
-evaluatorRef, conclusion, and pairs (taskId, baselineRunId, candidateRunId, notes) for every task.
+evaluatorRef (actual QA session UUID), conclusion, and pairs (taskId, baselineRunId, candidateRunId,
+notes, qa) for every task. `qa` binds exact report/output hashes and a verified boolean. See the guide.
 
 ```sh
 npx --no-install ai-context evaluation record --proposal=ID --result=/tmp/evaluation.json
 npx --no-install ai-context evaluation inspect --proposal=ID
 ```
 
-Only objective improvement with no failed candidate criteria, complete paired evidence,
-baseline controls passing and verified comparability produces PASS_FOR_APPROVAL.
-Equal scores/missing evidence cannot pass. The score is a pilot rubric, not proof of causality.
+Only verified selected objective improvement (criterion or process metric) with no known regression,
+complete paired evidence, baseline controls passing and verified comparability produces PASS_FOR_APPROVAL.
+No measured improvement or missing required evidence cannot pass. The score is a pilot rubric, not proof of causality.
 Unit-test fixtures are not real-world trials.
 
 ## 6. Human approval and activation (optional GitHub)

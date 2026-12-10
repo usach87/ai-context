@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.3 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.3
+# After the v0.4.4 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.4
 npx --no-install ai-context init
 ```
 
@@ -160,3 +160,7 @@ Bind reports to committed code trees, collect exact-head PR/CI/review observatio
 ## Activation / Rollback compatibility (v0.4.3)
 
 Shared learning candidates use exactly two linear commits: one reviewed target change, one bound task report with optional prior-task feedback. Evaluate and approve the exact final SHA. Rollback requires separate human approval and successful pre-merge CI verification. [Guide](self-improvement/activation/README.md).
+
+## Evaluation Hardening (v0.4.4)
+
+Frozen content trees and runtime fingerprint, explicit trial context, start/end integrity, output hashes, independent QA binding and preselected quality/process metrics. No token savings requirement. [Guide](self-improvement/evaluation/README.md).

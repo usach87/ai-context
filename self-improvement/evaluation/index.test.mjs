@@ -1,12 +1,14 @@
 import { version } from '../version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from './integrity.mjs';
+import { executeReport } from '../reporting/index.mjs';
+import { openProject } from '../config.mjs';
 import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
@@ -305,4 +307,36 @@ test('agent-only claim is not sufficient criterion evidence', t => {
   const f = fixture(t);
   const { input } = trials(f, { mutate: r => { r.outcome.criteria[0].source = 'agent'; } });
   assert.equal(record(f, input).artifact.verdict, 'INCONCLUSIVE');
+});
+
+
+test('report start/finish records trial integrity with a synthetic session trace and real Git output', t => {
+  const f = fixture(t);
+  const { plan } = preparePlan(f);
+  const project = openProject(f.variant);
+  const sessions = mkdtempSync(join(tmpdir(), 'eval-trace-'));
+  t.after(() => rmSync(sessions, { recursive: true, force: true }));
+  project.config.telemetry = { enabled: false, codex: { sessionsPath: sessions } };
+  const previous = process.env.CODEX_SESSION_ID, sessionId = randomUUID();
+  process.env.CODEX_SESSION_ID = sessionId;
+  t.after(() => { if (previous === undefined) delete process.env.CODEX_SESSION_ID; else process.env.CODEX_SESSION_ID = previous; });
+  const trace = join(sessions, 'rollout-' + sessionId + '.jsonl');
+  writeFileSync(trace, JSON.stringify({ type: 'session_meta', payload: { id: sessionId } }) + '\n');
+  const task = plan.tasks[0], issue = task.issues.candidate;
+  const context = { settings: plan.settings, environment: plan.environment };
+  assert.throws(() => executeReport(project, { action: 'start', issue, plan: plan.planId, task: taskInput(plan, task) }), /context declarations/);
+  executeReport(project, { action: 'start', issue, plan: plan.planId, task: taskInput(plan, task), trialContext: context });
+  appendFileSync(trace, JSON.stringify({ type: 'turn_context', payload: { model: plan.model } }) + '\n');
+  writeFileSync(join(f.variant, 'trial.txt'), 'preserved output');
+  const options = { action: 'finish', issue, plan: plan.planId, trialContext: context, summary: 'Synthetic trial fixture',
+    details: { outcome: { criteria: task.criteria.map(({id}) => ({ id, status: 'passed', source: 'test', evidence: 'Fixture passed' })) } } };
+  writeFileSync(join(f.variant, 'AGENTS.md'), 'invalid change');
+  assert.throws(() => executeReport(project, options), /protected/);
+  f.childGit('restore', 'AGENTS.md');
+  const report = executeReport(project, options);
+  assert.equal(report.experiment.changedFiles, 1);
+  assert.equal(report.experiment.endCommit, plan.candidateCommit);
+  assert.equal(report.configuration.model, plan.model);
+  assert.equal(report.usage, null);
+  assert.equal(report.telemetry.status, 'disabled');
 });
