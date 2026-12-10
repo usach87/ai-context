@@ -210,20 +210,22 @@ function fullTrials(f,t) {
       const project=openProject(worker), session=randomUUID();
       process.env.CODEX_SESSION_ID=session;
       const path=join(f.portable.sessions,'rollout-'+session+'.jsonl');
-      writeFileSync(path,json({type:'session_meta',payload:{id:session}}));
+      const line = value => JSON.stringify(value) + '\n';
+      writeFileSync(path,line({type:'session_meta',payload:{id:session}}));
       const issue=item.issues[arm], trialContext={settings:plan.settings,environment:plan.environment};
       executeReport(project,{action:'start',issue,plan:plan.planId,task:taskInput(plan,item),trialContext});
       const actual=readFileSync(join(worker,f.proposal.targetPath),'utf8');
       writeFileSync(join(worker,'trial-output.txt'),actual);
       const total=arm==='baseline'?100:120;
-      appendFileSync(path,json({type:'turn_context',payload:{model:plan.model}}));
-      appendFileSync(path,json({type:'token_usage_record',payload:{session_id:session,thread_id:session,
+      appendFileSync(path,line({type:'turn_context',payload:{model:plan.model}}));
+      appendFileSync(path,line({type:'token_usage_record',payload:{session_id:session,thread_id:session,
         root_turn_id:randomUUID(),response_id:randomUUID(),usage:{input_tokens:total-10,cached_input_tokens:0,
           output_tokens:10,reasoning_output_tokens:0,total_tokens:total}}}));
       const report=executeReport(project,{action:'finish',issue,plan:plan.planId,trialContext,summary:'Synthetic fixture trial',
         details:{outcome:{criteria:item.criteria.map(({id})=>({id,status:item.kind==='target'&&id==='objective'&&actual!=='candidate\n'?'failed':'passed',
           source:'test',evidence:'Checked deterministic fixture output'}))}}});
-      assert.equal(report.usage.total_tokens,total);
+      assert.equal(report.telemetry.status,'observed',JSON.stringify(report.telemetry));
+      assert.equal(report.usage?.total_tokens,total);
       assert.equal(readFileSync(join(worker,'trial-output.txt'),'utf8'),actual);
       const verified=verifyOutput(f.state,f.proposal.proposalId,item.id,arm,worker,f.cwd);
       assert.equal(verified.matches,true);assert.equal(verified.runId,report.runId);
