@@ -249,6 +249,6 @@ export function runCli(project) {
     const entries = prepareExport(project, options);
     result = action === 'preview' ? { artifacts: entries.map(item => ({ path: projectDirectory + '/' + item.key, ...item.entry })) } :
       { written: storage.write(entries) };
-  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report --committed] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
+  } else { throw Error('Use storage init|status|validate [--base=SHA --require-report --committed --head=SHA --require-bound-report] or preview|export --task-id=ID|--issue=N --run-id=ID (or --artifact=LOCAL_KEY)'); }
   console.log(JSON.stringify(result, null, 2));
 }

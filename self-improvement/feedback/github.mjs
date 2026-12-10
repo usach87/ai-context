@@ -83,8 +83,8 @@ export function githubEvents(issue, runId, prNumber, expectedHead, snapshot, rep
 export function fetchPr(prNumber, repo, execute = execFileSync) {
   positive(prNumber, 'PR');
   validateRepo(repo);
-  const fields = 'number,headRefOid,state,mergedAt,closedAt,reviewDecision,statusCheckRollup,reviews,url';
-  const filter = '{number,headRefOid,state,mergedAt,closedAt,reviewDecision,url,' +
+  const fields = 'number,headRefOid,baseRefName,state,mergedAt,closedAt,reviewDecision,statusCheckRollup,reviews,url';
+  const filter = '{number,headRefOid,baseRefName,state,mergedAt,closedAt,reviewDecision,url,' +
     'statusCheckRollup:[(.statusCheckRollup // [])[]|{name,context,workflowName,status,conclusion,state,' +
     'startedAt,completedAt}],' +
     'reviews:[(.reviews // [])[]|{id,state,submittedAt,commit:{oid:.commit.oid}}]}';

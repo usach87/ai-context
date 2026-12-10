@@ -4,7 +4,7 @@ import { createRecord, json, parseRecord } from '../storage/project-records.mjs'
 import { fetchPr, githubEvents } from './github.mjs';
 import { manualEvent } from './index.mjs';
 import { positive, shaPattern } from './validation.mjs';
-import { treeHash, blobSha, hashText, isEvidencePath } from './code-evidence.mjs';
+import { treeHash, blobSha, hashText } from './code-evidence.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;
@@ -15,7 +15,7 @@ const idFor = record => {
   return hashText(JSON.stringify(payload));
 };
 const byId = (a,b) => a.entry.record.id.localeCompare(b.entry.record.id);
-const binding = record => record.data?.pr;
+const binding = record => record?.data?.pr;
 function projectStorage(project) {
   if (!project.config.storage.project?.enabled) { throw Error('Project Storage is required for shared feedback'); }
   return new ProjectStorage(project);
@@ -145,6 +145,8 @@ export function collectPr(project, pr, expectedHead, execute = execFileSync) {
   positive(pr, 'PR');
   const repo = repoFor(project);
   const first = fetchPr(pr, repo, execute);
+  if (first.number !== pr || first.url !== 'https://github.com/' + repo + '/pull/' + pr ||
+      first.baseRefName !== project.config.github.baseBranch) { throw Error('PR repository or base mismatch'); }
   const head = first.headRefOid;
   if (!shaPattern.test(head ?? '') || (expectedHead && expectedHead !== head)) { throw Error('PR head changed; no feedback recorded'); }
   const { records, contents } = projectStorage(project).read();
@@ -178,8 +180,8 @@ export function collectPr(project, pr, expectedHead, execute = execFileSync) {
     payloads.push(...events); matched++;
   }
   const last = fetchPr(pr, repo, execute);
-  if (last.headRefOid !== head || last.number !== pr || last.url !== first.url) { throw Error('PR head changed; no feedback recorded'); }
-  return { pr, head, matched, skipped, ...saveBatch(project, payloads) };
+  if (last.headRefOid !== head || last.number !== pr || last.url !== first.url || last.baseRefName !== first.baseRefName) { throw Error('PR head changed; no feedback recorded'); }
+  return { pr, head, matched, skipped, ...(payloads.length ? saveBatch(project, payloads) : { count: 0, artifacts: [] }) };
 }
 export function pending(project, limit = 20) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) { throw Error('Feedback limit must be 1–100'); }
@@ -217,8 +219,10 @@ export function syncPending(project, limit = 5, execute = execFileSync) {
   const recent = gh(['pr','list','--repo',repo,'--base',project.config.github.baseBranch,
     '--state','all','--limit',String(limit),'--json','number,headRefOid'], execute);
   if (!Array.isArray(recent) || recent.length > limit) { throw Error('Invalid recent PR list'); }
-  const numbers = [...new Set([...state.reports.filter(item => item.status === 'PENDING').map(item => item.pr),
-    ...recent.map(item => positive(item.number,'PR'))])].slice(0,limit);
+  // Reserve part of each bounded scan for recent PR discovery, even with a backlog.
+  const known = state.reports.filter(item => item.status === 'PENDING').map(item => item.pr);
+  const numbers = [...new Set([...known.slice(0, Math.floor(limit / 2)),
+    ...recent.map(item => positive(item.number,'PR')), ...known])].slice(0,limit);
   const results = [];
   for (const pr of numbers) {
     try {
