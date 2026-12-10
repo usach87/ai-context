@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.7 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.7
+# After the v0.4.8 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.8
 npx --no-install ai-context init
 ```
 
@@ -176,3 +176,7 @@ Measure comparable quality outcomes and feedback from the committed project base
 ## Full E2E (v0.4.7)
 
 Run `npm run test:e2e` in the source repository. The disposable Git scenario lowers the test trigger to two managed tasks, retains five synthetic monitoring observations per cohort, restores learning in a new clone and exercises review, reporting trials, approval, mocked GitHub CI, activation, monitoring and rollback. No live model calls. Included in `npm test`.
+
+## Remote Agent reporting (v0.4.8)
+
+Optional read-only Draft PR comment workflow creates a canonical manual report bound to exact code without executing PR code, calling LLMs or pushing. [Guide](self-improvement/remote/README.md) · [RU](self-improvement/remote/README.ru.md).

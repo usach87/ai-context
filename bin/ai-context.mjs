@@ -8,7 +8,7 @@ import { version } from '../self-improvement/version.mjs';
 const skills = ['learning-agent', 'learning-reviewer', 'learning-evaluator', 'learning-activator', 'learning-monitor', 'task-reporting'];
 const commands = {
   report: 'reporting', feedback: 'feedback', learning: 'learning', review: 'review',
-  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring', storage: 'storage', task: 'lifecycle', trigger: 'triggers',
+  evaluation: 'evaluation', activation: 'activation', monitoring: 'monitoring', storage: 'storage', task: 'lifecycle', trigger: 'triggers', remote: 'remote',
 };
 
 function ensureDirectory(path) {
@@ -100,7 +100,7 @@ function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || ['--help', '-h', 'help'].includes(command)) {
-    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback pending|collect|sync-pending|record-shared|preview|export|record|sync|list, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon, trigger check|status|explain|history|prepare|record\nSee package self-improvement/README.md.');
+    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback pending|collect|sync-pending|record-shared|preview|export|record|sync|list, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon, trigger check|status|explain|history|prepare|record, remote github\nSee package self-improvement/README.md.');
     return;
   }
   if (command === '--version') { console.log(version); return; }
@@ -113,7 +113,7 @@ async function main() {
   if (!Object.hasOwn(commands, command)) { throw Error('Unknown command: ' + command); }
   const readOnly = (command === 'storage' && ['init', 'status', 'validate'].includes(args[0])) ||
     (command === 'trigger' && ['check', 'status', 'explain', 'history'].includes(args[0])) ||
-    (command === 'monitoring' && args[0] === 'history');
+    (command === 'monitoring' && args[0] === 'history') || command === 'remote';
   const project = readOnly ?
     { root: projectRoot(), config: readConfig(projectRoot()) } : openProject();
   process.chdir(project.root);
