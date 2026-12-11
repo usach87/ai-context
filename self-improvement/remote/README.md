@@ -17,6 +17,63 @@ Replace all sample values with real observations. Allowed statuses completed/fai
 
 The trusted default-branch workflow installs only the locked ai-context Git commit with scripts disabled, uses a read-only token and checks actual collaborator write permission. Requires same-repo Draft PR, configured base and exact head, base equal to trusted checkout, ancestor relationship and unchanged config. Full checkout fetches same-repository branches; if the head is missing, fail closed. It reads committed Git objects, not PR code, preserves historical evidence and refuses an already bound report. No candidate scripts, checkout, automatic commit, approval or merge. API rechecks PR before returning.
 
-Read the successful run's artifact ai-context-report-COMMENT_ID (JSON envelope) or the AI_CONTEXT_REPORT line from logs. Match repo, PR, comment ID, base/head and checksum. Review every field; content is exact canonical JSON. Re-read PR and ensure head still equals requested head, then create the second commit containing only the returned path/content using expected-head update. Do not reserialize or alter it. If changed, request a new report. Run normal PR CI with --require-bound-report and only then mark ready for review/owner merge. Retain the report as shared evidence, not trusted approval. Retries of the same comment produce identical content. Later feedback via existing CLI; no remote feedback/trigger orchestration or evaluation support in this pilot.
+Read the successful run's artifact ai-context-report-COMMENT_ID (JSON envelope) or the AI_CONTEXT_REPORT line from logs. Match repo, PR, comment ID, base/head and checksum. Review every field; content is exact canonical JSON. Re-read PR and ensure head still equals requested head, then create the second commit containing only the returned path/content using expected-head update. Do not reserialize or alter it. If changed, request a new report. Run normal PR CI with --require-bound-report and only then mark ready for review/owner merge. Retain the report as shared evidence, not trusted approval. Retries of the same comment produce identical content. For automated CI feedback and trigger checks, enable the optional workflow below; otherwise use the existing CLI. Remote evaluation is not supported.
 
 This workflow is intended for ordinary tasks, not learning activation/rollback or controlled interactive evaluation trials. Remote reports are manual evidence; they can count toward task volume, not interactive-session monitoring cohorts. The runner proves code binding and canonical format, not that agent claims are true. The connector must actually emit issue_comment as an actor with write permission. Test delivery in the consumer after bootstrap.
+
+## Automated CI Feedback and READY notifications (v0.4.10)
+
+Install the reviewed release (lock the exact Git SHA) and copy the optional
+[ai-context-automation.yml](../../examples/project-storage/ai-context-automation.yml)
+to the protected default branch at **.github/workflows/ai-context-automation.yml**.
+Change the source workflow name in workflow_run and the default push branch to match
+the consumer. Existing github.workflow, requiredJobs, baseBranch, feedback.autoSync
+and trigger policy remain authoritative. Do not grant the runner repository write
+permissions or install/execute PR code.
+
+* On completion of the configured same-repository PR workflow, the trusted runner
+  reads the exact Actions run ID and attempt, immutable head tree and GitHub PR
+  association (including fallback through commits/{sha}/pulls), not the latest PR
+  check rollup. Only reports added in that PR, whose blob is unchanged and whose
+  code tree matches that head, are eligible. Cancelled/superseded runs and runs
+  before any report was bound are ignored; unavailable/ambiguous evidence fails
+  closed. Only configured required jobs are collected. A partial failed rerun
+  preserves its actual failure; a partial successful rerun cannot attest a full
+  green gate. Manual replay: dispatch the default-branch automation with run_id
+  and attempt while GitHub retains the historical run and objects.
+* From the automation run read artifact ai-context-feedback-RUN_ID-ATTEMPT or
+  the AI_CONTEXT_FEEDBACK JSON log line. Check repository, PR number, exact
+  run/attempt/head, each checksum, report binding, and every canonical path/content.
+  Use only a successful trusted automation workflow run, never an artifact from
+  PR code. Before correcting a red CI head, import every verified failed event
+  into the **same PR**. Preserve old reports and evidence; after a code correction
+  create a new report with the same task ID, then include the old Feedback files
+  in that report/evidence commit. With no code correction an evidence-only commit
+  in the same PR is allowed: the existing bound report must still match the code
+  tree. Never create an evidence-only PR or relax the required CI gate.
+  Check current PR head and parent report bytes before writing with expected-head.
+  Do not overwrite any artifact, skip identical existing bytes, stop on conflict.
+  Replaying an attempt produces the same event ID and bytes.
+* Do not create another commit merely to record the final successful run (or
+  endlessly append an event for each evidence-only rerun). Keep the success
+  envelope and import it in the next normal reviewed PR, along with any earlier
+  verified unimported feedback whose parent is present. Feedback artifacts have
+  a 30-day retention; replay historical run/attempt if still available. Temporary
+  artifacts are not Project Storage; only merged feedback counts.
+* After each default-branch push, and on manual dispatch with empty run_id,
+  the workflow checks the exact merged commit and publishes all trigger counts
+  to its Actions summary and AI_CONTEXT_TRIGGER log. READY emits a GitHub Actions
+  notice and a marker ai-context-ready-RECOMMENDATION_ID; the same recommendation
+  is not announced again while the trusted marker exists (90-day retention).
+  This is an Actions UI notification, not guaranteed external email/inbox delivery.
+  No model is invoked: report the recommendation ID/reasons to the owner, wait
+  for explicit confirmation, then use the existing learning-agent skill,
+  trigger check/prepare/record and reviewed export. A stale recommendation must
+  be checked again; only merged retrospectives consume analyzed evidence.
+  Independent Review, Evaluation, Human Approval and CI remain mandatory.
+
+The workflow is optional and provider-neutral at the coding/learning-agent
+boundary. No automatic push, merge, model calls, policy changes or evidence-only
+PR exemption. Do not confuse runner capture with merged feedback coverage.
+Upgrade consumer package and workflow together before exporting the new optional
+CI attempt provenance; older validators do not understand that new field.

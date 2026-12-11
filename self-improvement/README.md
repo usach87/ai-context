@@ -442,3 +442,7 @@ Codex is the current optional interactive trace adapter, not a runtime dependenc
 Controlled evaluation still requires genuine independent comparable interactive trials and
 observed model evidence; agents without a compatible adapter cannot execute these trials.
 See [Telemetry adapters](telemetry/README.md) for the current boundary and limitations.
+
+### Automated CI feedback and trigger checks (v0.4.10)
+
+Optional read-only GitHub Actions consumer workflow captures exact CI attempts and publishes merged READY recommendations; agents import feedback into normal reviewed PRs. Learning Agent still requires explicit confirmation. [Setup and protocol](remote/README.md#automated-ci-feedback-and-ready-notifications-v0410).

@@ -5,8 +5,7 @@ description: Run the deterministic task lifecycle and export reviewed, sanitized
 
 # Task lifecycle for every PR
 
-These instructions are loaded on demand by AGENTS.md. No hooks, background workers, extra LLM calls,
-or automatic learning are required. Follow the normal project developer, review and QA workflow.
+These instructions are loaded on demand by AGENTS.md. No automatic LLM calls or automatic learning are required. Optional trusted consumer automation captures CI feedback and checks merged triggers. Follow the normal project developer, review and QA workflow.
 Select the route by capabilities, not product or vendor: a trusted Git/Node checkout uses Local Agent;
 GitHub-API-only access uses the Remote Agent section below. If neither route is available, report a blocker.
 No supported trace adapter is required for an ordinary local task.
@@ -87,6 +86,15 @@ Read the successful workflow envelope, review the canonical report content, re-c
 commit only that returned artifact using an expected-head update. Do not hand-author an equivalent
 report, run candidate code on the trusted runner, bypass required CI, or mark ready until CI succeeds.
 The runner's manual report carries agent-reported timing and criteria, not verified tests or user acceptance.
-This path does not replace local approval, activation, rollback or evaluation, and it does not automatically
-run feedback sync or trigger checks. Disclose those gaps; collect actual PR feedback via the existing CLI
-when available. If the workflow or authorization fails, report the blocker rather than faking evidence.
+This path does not replace local approval, activation, rollback or evaluation. When the optional
+ai-context-automation.yml workflow is installed, check its trusted default-branch CI feedback
+envelopes for the exact failed run and attempt before changing code or rerunning CI.
+Follow the installed Remote Agent protocol to import immutable feedback into the same ordinary PR
+with the correction and new bound report (same task ID). If no code changes are needed,
+a feedback-only commit in the same PR may retain the existing bound report. Do not append a
+commit solely for final successful CI; import the verified success in the next ordinary PR.
+Check for previous unimported verified feedback and validate parent report and expected PR head.
+If automation is unavailable, use CLI feedback when possible and disclose missing evidence.
+Read latest merged trigger summary; report READY and recommendation ID to owner, and start
+learning-agent only on explicit user confirmation. Never relax CI or fabricate observations.
+If workflow or authorization fails, report the blocker.

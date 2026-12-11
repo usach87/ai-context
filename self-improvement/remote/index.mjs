@@ -142,7 +142,11 @@ export function githubReport(project,event,repository,execute=execFileSync) {
   return result;
 }
 
-export function runCli(project) {
+export async function runCli(project) {
+  if (process.argv.length===3 && ['feedback','trigger'].includes(process.argv[2])) {
+    const { runAutomation } = await import('./automation.mjs');
+    return runAutomation(project,process.argv[2]);
+  }
   if (process.argv.length!==3 || process.argv[2]!=='github' ||
       process.env.GITHUB_ACTIONS!=='true' || process.env.GITHUB_EVENT_NAME!=='issue_comment') {
     throw Error('Use remote github only in the trusted issue_comment workflow');

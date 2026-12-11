@@ -160,6 +160,13 @@ function feedback(value) {
     ...(type === 'review' ? { reviews: list(fields({ state: choice('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'),
       commitSha: nullable(sha) })) } : {}),
   })(value.data) : fields({ note: safeText(500), reference: safeText(500) })(value.data);
+  // Optional exact GitHub Actions attempt provenance; existing canonical records remain unchanged.
+  if (type === 'ci' && value.data.ciRun !== undefined) {
+    data.ciRun = fields({ id: count, attempt: count, workflow: pattern(/^\.github\/workflows\/[A-Za-z0-9_.\/-]+\.ya?ml$/) })(value.data.ciRun);
+    if (!data.ciRun.id || !data.ciRun.attempt || !data.pr.reportChecksum || !['passed','failed'].includes(value.status)) {
+      throw Error('Invalid CI run attempt provenance');
+    }
+  }
   return { schemaVersion: choice(1)(value.schemaVersion), id: hex(value.id), issue: issue(value.issue),
     runId: runId(value.runId), type, source, status: choice(...feedbackTypes[type])(value.status),
     observedAt: nullable(timestamp)(value.observedAt), recordedAt: timestamp(value.recordedAt), data };

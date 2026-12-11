@@ -43,9 +43,64 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 Не переформатируйте содержимое. При изменении кода нужен новый запрос.
 Обычный CI проверит --require-bound-report, затем можно перевести PR из Draft и передать
 владельцу на merge. Повторный запуск того же комментария даёт идентичный результат.
-Поздний feedback через существующий CLI; удалённая оркестрация feedback/trigger/evaluation пока не входит в пилот.
+Автоматический CI Feedback и проверка триггеров — через опциональный workflow ниже; иначе используйте CLI. Remote Evaluation не поддерживается.
 
 Только обычные задачи, не learning activation/rollback и не controlled interactive Evaluation trials. Manual reports учитываются
 в task volume, но не в interactive-session когортах Monitoring. Runner подтверждает привязку кода и
 формат, не истинность утверждений агента. Реальный запуск от комментария коннектора и его права записи
 нужно проверить в проекте-потребителе после bootstrap. При отсутствии прав отчёт не формируется.
+
+## Автоматический CI Feedback и уведомление READY (v0.4.10)
+
+Установите проверенный релиз с точным SHA в lockfile и скопируйте опциональный
+[ai-context-automation.yml](../../examples/project-storage/ai-context-automation.yml)
+в защищённую default branch как **.github/workflows/ai-context-automation.yml**.
+Укажите имя исходного CI workflow в workflow_run и базовую ветку в push.
+Действуют прежние github.workflow, requiredJobs, baseBranch, feedback.autoSync
+и политика триггеров. Runner не получает права записи в репозиторий и не
+устанавливает/не исполняет код PR.
+
+* После завершения настроенного CI для PR из того же репозитория Runner читает
+  точный run ID, attempt, неизменяемое дерево head и связь с PR из GitHub
+  (включая fallback commits/{sha}/pulls), а не последние checks PR. Принимаются
+  только новые в этом PR отчёты с неизменённым blob и соответствующим деревом
+  кода. Отменённые/вытесненные запуски и CI до привязки отчёта пропускаются;
+  недоступные или неоднозначные доказательства не выдумываются. Собираются только
+  requiredJobs. Частичный неуспешный rerun сохраняет реальный провал, а частичный
+  успешный rerun не доказывает прохождение всего gate. Восстановление — ручной
+  workflow_dispatch из default branch с run_id и attempt, пока GitHub хранит данные.
+* Из успешного доверенного automation run получите artifact
+  ai-context-feedback-RUN_ID-ATTEMPT или JSON-строку AI_CONTEXT_FEEDBACK в логах.
+  Сверьте repo, PR, точные run/attempt/head, каждый checksum, родительский отчёт
+  и canonical path/content. Не доверяйте артефактам workflow из кода PR.
+  До исправления красного CI импортируйте все проверенные события провала
+  **в тот же PR**. Сохраняйте старые отчёты и Feedback; после исправления кода
+  новый Task Report имеет прежний Task ID, а старые Feedback добавляются
+  вместе с новым отчётом в evidence commit. Если код не меняется, допустим
+  evidence-only коммит в том же PR, где прежний отчёт по-прежнему привязан к коду.
+  Не создавайте отдельный feedback-only PR и не ослабляйте обязательный CI.
+  Перед записью повторно проверьте head PR и bytes родительского отчёта,
+  используйте expected-head. Не перезаписывайте артефакты: совпадающие bytes
+  пропускайте, при конфликте остановитесь. Повторный сбор того же attempt
+  даёт тот же ID и те же bytes.
+* Не добавляйте ещё один коммит только ради финального зелёного CI и не
+  создавайте бесконечный цикл evidence-only reruns. Сохраните успешный envelope
+  для импорта в следующий обычный reviewed PR; импортируйте и проверенный
+  неперенесённый Feedback, если родительский отчёт присутствует. Retention —
+  30 дней; при необходимости повторите сбор исторического attempt, если доступен.
+  Временные artifacts — не Project Storage; триггеры читают только merged данные.
+* После каждого push в default branch и при ручном запуске без run_id
+  workflow проверяет точный merged commit, выводит счётчики в Actions summary
+  и AI_CONTEXT_TRIGGER. При READY создаётся Actions notice и маркер
+  ai-context-ready-RECOMMENDATION_ID. Повторное уведомление по тому же ID
+  подавляется, пока существует доверенный маркер (retention 90 дней).
+  Это уведомление в Actions UI, без гарантии email/внешней доставки.
+  LLM не вызывается: передайте recommendation ID и причины владельцу,
+  получите **явное подтверждение** и только затем запускайте learning-agent,
+  trigger check/prepare/record и reviewed export. Устаревший ID проверяется заново;
+  только merge ретроспективы потребляет разобранный опыт.
+  Независимые Review, Evaluation, Human Approval и CI остаются обязательными.
+
+Никаких автоматических push, merge, вызовов LLM, изменения политики или исключения
+для feedback-only PR. Обновите пакет потребителя и workflow вместе до экспорта
+нового поля provenance CI attempt: старые валидаторы его не понимают.
