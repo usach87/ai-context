@@ -67,19 +67,20 @@ function normalizedJobs(jobs, run, required) {
   if (!Array.isArray(required) || !required.length || required.length>50 || new Set(required).size!==required.length) {
     throw Error('Invalid required CI jobs');
   }
-  const selected = required.map(name=>{
+  const selected = required.flatMap(name=>{
     const candidates = jobs.filter(job=>job.name===name);
-    if (candidates.length!==1) throw Error('Required CI job missing or ambiguous');
+    if (!candidates.length) return []; // Partial reruns need not repeat jobs which previously succeeded.
+    if (candidates.length!==1) throw Error('Required CI job ambiguous');
     const job = candidates[0];
     if (job.run_id!==run.id || job.run_attempt!==run.run_attempt || job.head_sha!==run.head_sha || job.status!=='completed') {
       throw Error('CI job does not match exact completed run attempt');
     }
     const result = job.conclusion==='success'?'passed':failures.has(job.conclusion)?'failed':
       ['skipped','neutral'].includes(job.conclusion)?'skipped':'unknown';
-    return {name,result,completedAt:date(job.completed_at)};
+    return [{name,result,completedAt:date(job.completed_at)}];
   });
   const status = failures.has(run.conclusion) && selected.some(job=>job.result==='failed')?'failed':
-    run.conclusion==='success' && selected.every(job=>job.result==='passed')?'passed':'unknown';
+    run.conclusion==='success' && selected.length===required.length && selected.every(job=>job.result==='passed')?'passed':'unknown';
   return {status,observedAt:selected.map(job=>job.completedAt).sort().at(-1),
     checks:selected.map(({name,result})=>({name,result})).sort((a,b)=>a.name.localeCompare(b.name))};
 }

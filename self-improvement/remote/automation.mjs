@@ -13,7 +13,8 @@ export function notification(result, api, repository, branch, currentRun) {
   if (!Array.isArray(previous.artifacts) || previous.total_count!==previous.artifacts.length) throw Error('Incomplete READY artifact lookup');
   for (const item of previous.artifacts) {
     const id = item.workflow_run?.id;
-    if (item.expired || item.name!==name || !Number.isSafeInteger(id) || id===currentRun) continue;
+    if (item.expired || item.name!==name || !Number.isSafeInteger(id)) continue;
+    if (id===currentRun) return {...result,notification:'ALREADY_NOTIFIED'}; // Previous attempt of this trusted run.
     const run = api('actions/runs/'+id);
     if (run.id===id && run.repository?.full_name===repository && run.head_repository?.full_name===repository &&
         run.head_branch===branch && run.path==='.github/workflows/ai-context-automation.yml' &&
