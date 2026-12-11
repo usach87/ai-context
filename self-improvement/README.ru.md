@@ -19,7 +19,7 @@ LLM, автономный тренер модели или backend-сервис.
 
 ```sh
 # После создания Git-тега v0.4.8 (не публикация в npm Registry):
-npm install -D github:usach87/ai-context#v0.4.8
+npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```
 
@@ -48,8 +48,8 @@ npx --no-install ai-context init
 {
   "projectId": "example-project",
   "modules": { "selfImprovement": true },
-  "storage": { "local": { "path": "~/.local/state/example-project-codex" } },
-  "telemetry": { "codex": { "sessionsPath": "~/.codex/sessions" } },
+  "storage": { "local": { "path": "~/.local/state/example-project" } },
+  "telemetry": { "enabled": true },
   "evaluation": { "controlsPath": "ai-context.controls.json" },
   "github": {
     "repository": "example-org/example-project",
@@ -88,7 +88,7 @@ CI проверка отклоняется. Не храните credentials в �
 | Компонент | Ответственность |
 |---|---|
 | reporting/ | Task Report v2, неизменяемые архивы запусков, нормализация задач и результатов |
-| telemetry/ | Чтение Codex JSONL, дедупликация root-turn, токены по ролям |
+| telemetry/ | Опциональные адаптеры трасс, токены по ролям; встроенный адаптер Codex JSONL |
 | feedback/ | Append-only feedback, опциональный GitHub adapter для PR, CI и Review |
 | learning/ | Ограниченные снимки опыта, предложения PROPOSED, переносимые рецепты |
 | review/ | Шесть независимых смысловых проверок на чистом baseline |
@@ -135,9 +135,9 @@ npx --no-install ai-context report finish --task-id=fix-example --summary="Fixed
 ```
 
 Используйте ровно один из --task-id=ID (буквы, цифры, дефис/подчёркивание, до 80 символов)
-или --issue=N для явно связанного GitHub Issue. Если идентификатор Codex-сессии неизвестен,
-передавайте --mode=manual в обе низкоуровневые команды report start и finish (без выдуманных
-метрик, session/usage равны null). Управляемый task start по умолчанию выбирает режим автоматически.
+или --issue=N для явно связанного GitHub Issue. Если поддерживаемая сессия не распознана, report start/finish и task start автоматически
+выбирают manual (без выдуманных метрик, session/usage равны null). Для явного manual
+передавайте --mode=manual в обе низкоуровневые команды.
 ID задачи и версия пакета должны совпадать на обеих границах. Пример details:
 
 ```json
@@ -168,7 +168,7 @@ usage неизвестным, не блокируя обычный отчёт о
 Если задача стартует внутри turn, предыдущие дочерние события этого же turn не всегда отличимы:
 начинайте на отдельной границе задачи. Не запускайте постороннюю Codex-сессию для восстановления
 токенов. Отчёт содержит версию пакета, категорию, критерии и отпечаток Git/конфигурации.
-Изменение версии в ходе задачи отклоняется. Manual reports не содержат модель Codex и usage:
+Изменение версии в ходе задачи отклоняется. Manual reports не содержат наблюдаемую модель и usage:
 они входят в Learning Snapshot, но не в Evaluation trials или Monitoring.
 
 ## 2. Feedback
@@ -269,7 +269,8 @@ npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --m
 заявленный контекст, ссылки участников, защищённые файлы контекста и выбранная метрика.
 Подробнее: [Evaluation Hardening](evaluation/README.ru.md).
 
-Для каждой задачи выполняются две отдельные свежие Codex-сессии: на точном baseline
+Для каждой задачи выполняются две отдельные свежие сессии с одинаковым поддерживаемым
+адаптером трасс (сейчас Codex): на точном baseline
 и candidate с одинаковыми настройками, permissions, критериями, без общего контекста между arms.
 Запускайте доверенный baseline CLI по абсолютному пути из trial-worktree.
 Используйте task JSON с category: evaluation:PLAN_ID:TASK_ID, complexity: null и
@@ -436,10 +437,11 @@ Learning Agent и не дают разрешения на изменения.
 возможный вторичный эффект, не цель оптимизации. Обоснованное предложение и независимо
 проверенное улучшение не требуют снижения токенов.
 
-task start по умолчанию auto: при распознанной сессии выбирается codex, иначе manual.
+task start и report start/finish по умолчанию auto: при распознанной поддерживаемой сессии
+выбирается её адаптер, иначе manual. Явный --mode=codex остаётся совместимым.
 --mode=manual остаётся явным. Отсутствующая, нечитаемая, неоднозначная или изменившаяся трасса
 не мешает обычному завершению отчёта. При неудачной фиксации старта поздние данные не могут
-восстановить границу. telemetry.enabled: false отключает токенный сбор. Для явного режима Codex
+восстановить границу. telemetry.enabled: false отключает токенный сбор. Для явного интерактивного режима
 по-прежнему нужна идентичность сессии; независимая Evaluation требует сопоставимых реальных
 сессий и доказательства модели. Явные trials могут читать root trace для модели даже при
 отключённых токенах. Не запускайте дополнительные сессии только ради подсчёта токенов.
@@ -521,3 +523,18 @@ Git-операции настоящие; сессии, заключения аг
 ## Remote Agent reporting (v0.4.8)
 
 Опциональный read-only workflow по комментарию в Draft PR формирует канонический manual report с привязкой к точному коду, без выполнения кода PR, LLM и автоматического push. [Руководство](remote/README.ru.md) · [EN](remote/README.md).
+
+## Независимость от агента
+
+Выбирайте способ отчётности по возможностям, а не по названию агента. Доверенный Git/Node.js
+checkout использует локальный CLI; агент только с GitHub API может использовать опциональный
+Remote Agent workflow после установки в default branch проекта. Обычный lifecycle, отчёты,
+хранение, feedback и learning не требуют конкретного поставщика LLM.
+Команды `task start` и низкоуровневые `report start/finish` по умолчанию выбирают auto:
+поддерживаемый адаптер распознанной сессии, иначе manual. Manual означает неизвестные
+session/model/token usage, а не обязательное выполнение человеком. При необходимости
+явно указывайте `--mode=manual` в обеих низкоуровневых командах.
+Codex — текущий опциональный адаптер интерактивных трасс, а не обязательная зависимость.
+Controlled Evaluation по-прежнему требует реальных независимых сопоставимых сессий
+с наблюдаемой моделью; без совместимого адаптера такие trials недоступны.
+Подробнее: [Адаптеры телеметрии](telemetry/README.ru.md).

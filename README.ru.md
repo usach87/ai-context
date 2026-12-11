@@ -126,8 +126,8 @@ MIT. См. `LICENSE`.
 Мониторинг и rollback не изменяют правила автоматически.
 
 ```sh
-# После создания тега v0.4.8; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.8
+# После создания тега v0.4.9; до релиза закрепите проверенный SHA коммита.
+npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```
 
@@ -140,14 +140,14 @@ npx --no-install ai-context init
 {
   "projectId": "example-project",
   "modules": { "selfImprovement": true },
-  "storage": { "local": { "path": "~/.local/state/example-project-codex" } },
+  "storage": { "local": { "path": "~/.local/state/example-project" } },
   "evaluation": { "controlsPath": "ai-context.controls.json" }
 }
 ```
 
 Отчёты и артефакты каждого проекта хранятся локально вне проекта. Для независимых от
 GitHub задач используйте `--task-id=ID`; для задач с Issue — `--issue=N`.
-Для низкоуровневых команд `report` без идентификатора Codex явно укажите `--mode=manual` при начале и завершении задачи. Lifecycle Manager (`task start`) по умолчанию выбирает режим автоматически. Проблема с чтением трассы не блокирует отчёт:
+Для обычных задач без поддерживаемой трассы команды `report` и `task start` автоматически выбирают manual; при необходимости укажите `--mode=manual` явно. Для низкоуровневых команд сохраняйте один режим между start и finish. Проблема с чтением трассы не блокирует отчёт:
 токены остаются неизвестными, а не нулевыми. GitHub feedback и проверка активации
 опциональны и требуют настройки репозитория, ветки, workflow и обязательных CI jobs.
 
@@ -236,3 +236,18 @@ GitHub задач используйте `--task-id=ID`; для задач с Is
 ## Remote Agent reporting (v0.4.8)
 
 Опциональный read-only workflow по комментарию в Draft PR формирует канонический manual report с привязкой к точному коду, без выполнения кода PR, LLM и автоматического push. [Руководство](self-improvement/remote/README.ru.md) · [EN](self-improvement/remote/README.md).
+
+## Независимость от агента
+
+Выбирайте способ отчётности по возможностям, а не по названию агента. Доверенный Git/Node.js
+checkout использует локальный CLI; агент только с GitHub API может использовать опциональный
+Remote Agent workflow после установки в default branch проекта. Обычный lifecycle, отчёты,
+хранение, feedback и learning не требуют конкретного поставщика LLM.
+Команды `task start` и низкоуровневые `report start/finish` по умолчанию выбирают auto:
+поддерживаемый адаптер распознанной сессии, иначе manual. Manual означает неизвестные
+session/model/token usage, а не обязательное выполнение человеком. При необходимости
+явно указывайте `--mode=manual` в обеих низкоуровневых командах.
+Codex — текущий опциональный адаптер интерактивных трасс, а не обязательная зависимость.
+Controlled Evaluation по-прежнему требует реальных независимых сопоставимых сессий
+с наблюдаемой моделью; без совместимого адаптера такие trials недоступны.
+Подробнее: [Адаптеры телеметрии](self-improvement/telemetry/README.ru.md).

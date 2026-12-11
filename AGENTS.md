@@ -91,3 +91,7 @@ If not, it probably should not be active AI context.
 ## Self-Improvement objective
 
 Prioritize verified improvements to future task outcomes and engineering workflow. Token savings are optional; unknown or increased token usage alone must not block a justified improvement. Preserve independent review, evaluation and explicit human approval.
+
+## Agent portability
+
+Select workflows by available capabilities, not the agent vendor. Keep canonical instructions and skills tool-independent. Keep provider-specific session discovery and trace parsing in optional adapters; ordinary task reports must work without telemetry. Document unsupported trial evidence and never relax independent quality gates. Preserve existing published tags.

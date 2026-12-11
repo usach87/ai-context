@@ -45,7 +45,7 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 владельцу на merge. Повторный запуск того же комментария даёт идентичный результат.
 Поздний feedback через существующий CLI; удалённая оркестрация feedback/trigger/evaluation пока не входит в пилот.
 
-Только обычные задачи, не learning activation/rollback и не Codex trials. Manual reports учитываются
+Только обычные задачи, не learning activation/rollback и не controlled interactive Evaluation trials. Manual reports учитываются
 в task volume, но не в interactive-session когортах Monitoring. Runner подтверждает привязку кода и
 формат, не истинность утверждений агента. Реальный запуск от комментария коннектора и его права записи
 нужно проверить в проекте-потребителе после bootstrap. При отсутствии прав отчёт не формируется.

@@ -17,7 +17,7 @@ the already-initialized .ai-context manifest. Use an explicit task ID or Issue.
 
 ```sh
 npx --no-install ai-context task start --task-id=fix-example --task=/tmp/task.json
-# or --mode=manual at start when no compatible Codex trace is available
+# or --mode=manual at start when no supported interactive trace is available
 npx --no-install ai-context task finish --run-id=RUN_ID --summary="Fixed example" --details=/tmp/details.json
 npx --no-install ai-context task preview --run-id=RUN_ID
 # review every field; use the exact previewId returned:
@@ -52,10 +52,10 @@ npx --no-install ai-context task abandon --run-id=RUN_ID --reason="Session unava
 ```
 
 Resume reconciles a start intent with its actual marker or completes a previously frozen
-finish without rereading the Codex trace. It returns the next explicit action, never
+finish without rereading the provider trace. It returns the next explicit action, never
 exports or validates automatically. If start failed before the marker, retry start
 through resume before executing work; the actual telemetry boundary is the new marker,
-not the earlier intent timestamp. If no frozen finish exists, finishing a Codex run
+not the earlier intent timestamp. If no frozen finish exists, finishing an interactive adapter run
 requires its original session identity, not readable token records; a different session cannot be counted
 as the original. Abandon by explicit owner decision leaves an audit reason but no report,
 then start a separate run. Do not fabricate missing metrics or claim a task completed.
@@ -66,7 +66,7 @@ A process killed while holding it can leave a stale lock; verify that no process
 is running before manually removing that exact lock. The package never auto-breaks
 locks. Other storage locks, corrupt or missing evidence and incomplete traces require
 operator inspection. Normal thrown errors release the lock. Separate tasks may run
-concurrently between CLI invocations; duplicate active task IDs or Codex sessions
+concurrently between CLI invocations; duplicate active task IDs or observed sessions
 are rejected. Worktree and branch identity, package version and Project Storage mode
 are frozen; detached shared tasks are rejected. Do not switch branches or upgrade
 mid-run. The lifecycle state is not transferred by Git to other machines.
@@ -91,6 +91,8 @@ load historical context, start a learning cycle, apply proposals, or alter AGENT
 during tasks. Feedback/learning/review/evaluation/activation/monitoring retain their
 existing commands and independent gates.
 
-Since v0.4.1 task start defaults to auto (manual without a recognized Codex session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.
+Since v0.4.1 task start defaults to auto (manual without a recognized supported trace session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.
 
 With v0.4.2, commit reviewed non-evidence changes before finish to capture codeEvidence. Optional shared feedback sync at task start and after PR checks: see [Feedback Lifecycle](../feedback/README.md).
+
+Local Agent is selected by access to a trusted Git/Node.js checkout, not LLM vendor. An ordinary lifecycle does not require an adapter. [Details](../telemetry/README.md).
