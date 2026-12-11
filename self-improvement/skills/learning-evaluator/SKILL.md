@@ -6,7 +6,9 @@ description: Run the project controlled baseline/candidate evaluation for a revi
 # Evaluation Agent
 
 Root coordinates a manual experiment. Use the existing Task Report v2 runner in actual fresh
-interactive Codex sessions; do not synthesize reports, start extra paid API calls or change active rules.
+interactive agent sessions with a supported trace adapter and observed model identity. The current
+built-in interactive adapter is Codex; other agents need a compatible adapter before they can execute
+these trials. Do not synthesize reports, start extra paid API calls or change active rules.
 Read the Learning Review Gate result and the proposal first. Require PASS_FOR_EVALUATION on current
 clean Git HEAD. If review, environment, independent contexts or real task reports are unavailable,
 report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence for a proposal.
@@ -32,7 +34,7 @@ report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence
    Freeze the proposal-specific tasks and the baseline-owned controls, criteria and run slots before
    any trials. Use the returned plan.planId with --evaluation-plan=PLAN_ID for trials only. No repeated trials
    or changing criteria after inspecting outcomes. If the task is not measurable, abstain.
-3. For each task run baseline and candidate in separate fresh Codex sessions and clean detached
+3. For each task run baseline and candidate in separate fresh sessions of the same supported adapter and clean detached
    worktrees at the specified commits, sequentially under the project concurrency limit.
    Give both the identical task prompt, criterion and regression check, same model, reasoning,
    budget, dependencies, permissions and workspace setup. Do not reveal the other arm's output,

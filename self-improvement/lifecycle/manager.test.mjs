@@ -260,7 +260,7 @@ test('synthetic Codex telemetry is frozen before recovery and never attributed t
   appendFileSync(trace, json(event(sid, 'new', 'b', 20)));
   writeFileSync(join(sessions, 'rollout-' + child + '.jsonl'), json(event(child, 'new', 'c', 30)) + json(event(child, 'new', 'c', 30)));
   process.env.CODEX_SESSION_ID = other;
-  assert.throws(() => manager.finish(runId, finishInput), /another Codex session/);
+  assert.throws(() => manager.finish(runId, finishInput), /another telemetry session/);
   process.env.CODEX_SESSION_ID = sid;
   const original = project.store.writeOnce.bind(project.store);
   project.store.writeOnce = (key, content) => {

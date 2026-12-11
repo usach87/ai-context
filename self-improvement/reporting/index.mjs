@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
-import { recordUsage } from '../telemetry/index.mjs';
-import { archiveRun, captureConfiguration, modelFromRecords, newRunId, normalizeOutcome,
+import { recordUsage, taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions,
+  sanitizeTokenEvent, usageByRole } from '../telemetry/index.mjs';
+import { resolveReportMode, sessionForMode, openTelemetryAdapter } from '../telemetry/provider.mjs';
+import { archiveRun, captureConfiguration, newRunId, normalizeOutcome,
   normalizeTask, preserveLatest, readArchivedRun, runIdFor } from './report-v2.mjs';
 
-import { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions, sanitizeTokenEvent, usageByRole, readRootTrace, collectTaskTrace, tracePrefix } from '../telemetry/codex.mjs';
 export { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions };
 import { asStorage } from '../storage/index.mjs';
 import { taskKey, cliTaskKey } from '../identity.mjs';
-import { expandPath } from '../config.mjs';
 import { version } from '../version.mjs';
 import { hash } from '../learning/index.mjs';
 import { repositoryBaseline } from '../review/index.mjs';
@@ -99,7 +99,7 @@ export function finishTask({ state, issue, sessionId, events, allEvents = events
     eventsText = archived.eventsText;
   }
   // Managed tasks freeze the exact report and telemetry before touching the archive.
-  // Recovery can complete these writes without reading a moving Codex trace.
+  // Recovery can complete these writes without rereading a moving provider trace.
   const prepared = { report, eventsText };
   if (pendingKey) {
     store.writeOnce(pendingKey, JSON.stringify({ ...prepared, checksum: hash(prepared) }) + '\n');
@@ -150,16 +150,13 @@ function value(name) {
 
 // Called under the reporting lock by either CLI or Lifecycle Manager.
 export function executeReport({ root, config, store: state }, options) {
-    const { action, issue, mode, expectedRunId, pendingKey } = options;
+    const { action, issue, expectedRunId, pendingKey } = options;
     taskKey(issue);
+    if (!['start', 'finish'].includes(action)) { throw Error('Use report start|finish with a task identity'); }
+    const mode = resolveReportMode(options.mode);
     const manual = mode === 'manual';
-    if (mode && !manual && mode !== 'codex') { throw Error('Invalid report mode'); }
     const source = manual ? 'manual' : 'interactive-session';
-    const sessionId = manual ? null : process.env.CODEX_SESSION_ID ?? process.env.CODEX_THREAD_ID;
-    if (!['start', 'finish'].includes(action) ||
-      (!manual && !/^[\da-f-]{36}$/.test(sessionId ?? ''))) {
-      throw Error('Use start|finish --issue=N or --task-id=ID inside the active Codex session');
-    }
+    const sessionId = sessionForMode(mode);
     const plan = options.plan;
     if (expectedRunId !== undefined && (!/^[a-f0-9-]{36}$/.test(expectedRunId) || plan)) { throw Error('Invalid managed run ID or evaluation plan'); }
     if (expectedRunId === undefined && !plan && action === 'start' && state.exists('lifecycle/runs')) {
@@ -173,15 +170,15 @@ export function executeReport({ root, config, store: state }, options) {
     }
     const projectStore = state;
     if (plan) {
-      if (manual) { throw Error('Evaluation trials require real Codex telemetry'); }
+      if (manual) { throw Error('Evaluation trials require a supported interactive trace adapter with actual session/model evidence'); }
       if (!/^[a-f0-9]{64}$/.test(plan)) { throw Error('Invalid evaluation plan ID'); }
       state = state.scope('learning/evaluations/runs/' + plan);
     }
-    const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
+    const adapter = openTelemetryAdapter(mode, root, config, sessionId);
     const disabled = config.telemetry?.enabled === false;
     const rootTrace = manual || (disabled && !plan) ? { records: [], events: [], telemetry: {
       status: disabled ? 'disabled' : 'unavailable', reason: disabled ? 'configured-off' : 'manual-mode',
-    } } : readRootTrace(sessions, sessionId);
+    } } : adapter.readRoot();
     const { records, events } = rootTrace;
     state.mkdir();
     const markerPath = `issue-${issue}-active.json`;
@@ -221,7 +218,7 @@ export function executeReport({ root, config, store: state }, options) {
         ...(experimentStart ? { experimentStart } : {}),
         startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length,
         telemetry: disabled ? { status: 'disabled', reason: 'configured-off' } : rootTrace.telemetry,
-        ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: tracePrefix(records) } : {}) };
+        ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: adapter.prefix(records) } : {}) };
       state.create(markerPath, JSON.stringify(marker) + '\n');
       return marker;
     } else {
@@ -243,7 +240,7 @@ export function executeReport({ root, config, store: state }, options) {
       const capture = disabled ? { allEvents: [], telemetry: { status: 'disabled', reason: 'configured-off' } } :
         marker.telemetry && marker.telemetry.status !== 'observed' ?
         { allEvents: [], telemetry: marker.telemetry } :
-        rootTrace.telemetry.status === 'observed' ? collectTaskTrace(sessions, sessionId, marker, rootTrace) :
+        rootTrace.telemetry.status === 'observed' ? adapter.collect(marker, rootTrace) :
           { allEvents: [], telemetry: rootTrace.telemetry };
       if (marker.managed ? marker.runId !== expectedRunId : expectedRunId !== undefined) {
         throw Error('Managed task must be finished through its Lifecycle Manager run ID');
@@ -251,9 +248,9 @@ export function executeReport({ root, config, store: state }, options) {
       return finishTask({ state, issue, sessionId, events, allEvents: capture.allEvents, telemetry: capture.telemetry,
         summary: options.summary ?? '', details: options.details ?? {},
         actions: !disabled && marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
-          tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? toolActions(records, marker.recordCount) : [],
+          adapter.prefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? adapter.actions(records, marker.recordCount) : [],
         model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
-          tracePrefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? modelFromRecords(records.slice(marker.recordCount)) : null,
+          adapter.prefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? adapter.model(records.slice(marker.recordCount)) : null,
         status: options.status ?? 'completed', source, pendingKey, experiment,
         codeEvidence: !plan && config.storage.project?.enabled ? captureCodeEvidence(root) : null });
     }
@@ -270,7 +267,7 @@ export function runCli(project) {
       status: value('status'),
     }));
     if (action === 'start') {
-      process.stdout.write('Started task ' + issue + ' (' + (result.source === 'manual' ? 'manual; usage unavailable' : 'Codex capture') + ')\n');
+      process.stdout.write('Started task ' + issue + ' (' + (result.source === 'manual' ? 'manual; usage unavailable' : 'interactive adapter capture') + ')\n');
     } else {
       const state = value('evaluation-plan') ? project.store.scope('learning/evaluations/runs/' + value('evaluation-plan')) : project.store;
       process.stdout.write('Task ' + issue + ': ' + (result.usage?.total_tokens ?? 'unavailable') + ' tokens; runId: ' +

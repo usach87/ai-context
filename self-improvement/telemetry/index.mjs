@@ -9,3 +9,8 @@ export function recordUsage(state, entry) {
     store.append(key, JSON.stringify(entry) + '\n');
   });
 }
+
+// Normalized trace helpers; keep the original exports for existing API users.
+export { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions,
+  sanitizeTokenEvent, usageByRole } from './codex.mjs';
+export { resolveReportMode, sessionForMode, openTelemetryAdapter } from './provider.mjs';

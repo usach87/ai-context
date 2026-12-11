@@ -135,3 +135,9 @@ export function collectTaskTrace(sessions, sessionId, marker, root) {
     return { allEvents, telemetry: { status: 'observed', reason: null } };
   } catch (error) { return { allEvents: [], telemetry: unavailable(classify(error)) }; }
 }
+
+export function modelFromRecords(records) {
+  const models = new Set(records.filter(record => record.type === 'turn_context')
+    .map(record => record.payload?.model).filter(value => typeof value === 'string' && value.trim()));
+  return models.size === 1 ? [...models][0] : null;
+}

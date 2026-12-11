@@ -98,11 +98,8 @@ export function captureConfiguration(cwd = process.cwd()) {
   }
 }
 
-export function modelFromRecords(records) {
-  const models = new Set(records.filter(record => record.type === 'turn_context')
-    .map(record => record.payload?.model).filter(value => typeof value === 'string' && value.trim()));
-  return models.size === 1 ? [...models][0] : null;
-}
+// Legacy API: model extraction belongs to the interactive trace adapter.
+export { modelFromRecords } from '../telemetry/codex.mjs';
 
 export function runIdFor(marker) {
   // Legacy active markers have no UUID. A stable identity enables safe recovery.
