@@ -20,3 +20,11 @@ test('existing adapter is selected only for recognized identity; legacy explicit
   assert.throws(()=>sessionForMode('codex',{}),/No active session/);
   assert.throws(()=>resolveReportMode('claude',{}),/Invalid report mode/);
 });
+
+test('adapter validates persisted identity and exposes trace reader contract',()=>{
+  assert.throws(()=>openTelemetryAdapter('codex','/example',{},'not-a-uuid'),/Invalid telemetry adapter/);
+  const reader = openTelemetryAdapter('codex','/example',{},sid);
+  for (const method of ['readRoot','collect','prefix','actions','model']) {
+    assert.equal(typeof reader[method],'function',method);
+  }
+});
