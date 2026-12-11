@@ -13,7 +13,7 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.8 Git tag exists (not an npm Registry publication):
+# Once the v0.4.9 Git tag exists (not an npm Registry publication):
 npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```

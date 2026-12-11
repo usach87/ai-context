@@ -18,7 +18,7 @@ LLM, автономный тренер модели или backend-сервис.
 и Activation также нужен авторизованный доступ на чтение через CLI gh.
 
 ```sh
-# После создания Git-тега v0.4.8 (не публикация в npm Registry):
+# После создания Git-тега v0.4.9 (не публикация в npm Registry):
 npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```
