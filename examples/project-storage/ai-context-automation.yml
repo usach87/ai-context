@@ -1,0 +1,119 @@
+# Copy as .github/workflows/ai-context-automation.yml on the protected default branch.
+# Set the workflow NAME below to the configured CI workflow's name, and main to the default branch.
+# Install the reviewed ai-context release and lockfile before enabling this workflow.
+name: AI Context feedback and triggers
+on:
+  workflow_run:
+    workflows: ["Engineering CI"]
+    types: [completed]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Optional CI run ID to replay; empty means check triggers"
+        required: false
+        type: string
+      attempt:
+        description: "Exact historical CI run attempt"
+        default: "1"
+        required: true
+        type: string
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+jobs:
+  feedback:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_id != '' &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted default branch (never PR head)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install only reviewed ai-context from trusted lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec="$(node -e 'const p=require("./package-lock.json").packages["node_modules/ai-context"]; if (!p || !/^git\+https:\/\/github\.com\/usach87\/ai-context\.git#[a-f0-9]{40}$/.test(p.resolved)) process.exit(1); process.stdout.write(p.resolved)')"
+          mkdir -p "$RUNNER_TEMP/ai-context-automation"
+          cd "$RUNNER_TEMP/ai-context-automation"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact "$spec"
+      - name: Collect exact CI attempt
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/ai-context-automation/node_modules/ai-context/bin/ai-context.mjs" remote feedback > "$RUNNER_TEMP/ai-context-feedback.json"
+          printf 'AI_CONTEXT_FEEDBACK '
+          cat "$RUNNER_TEMP/ai-context-feedback.json"
+          node -e 'const fs=require("node:fs"), r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/ai-context-feedback.json")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"CI feedback: "+r.status+"\n"); if(r.status==="COLLECTED") fs.appendFileSync(process.env.GITHUB_OUTPUT,"artifact=ai-context-feedback-"+r.runId+"-"+r.attempt+"\n"); else if(r.status==="UNVERIFIED_REQUIRED_JOBS") throw Error("Required CI job results not verified");'
+      - name: Publish canonical feedback envelope
+        if: steps.collect.outputs.artifact != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.collect.outputs.artifact }}
+          path: ${{ runner.temp }}/ai-context-feedback.json
+          if-no-files-found: error
+          retention-days: 30
+  trigger:
+    if: >-
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_id == '')) &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ai-context-trigger-default
+      cancel-in-progress: false
+    steps:
+      - name: Checkout merged evidence
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install only reviewed ai-context from trusted lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec="$(node -e 'const p=require("./package-lock.json").packages["node_modules/ai-context"]; if (!p || !/^git\+https:\/\/github\.com\/usach87\/ai-context\.git#[a-f0-9]{40}$/.test(p.resolved)) process.exit(1); process.stdout.write(p.resolved)')"
+          mkdir -p "$RUNNER_TEMP/ai-context-automation"
+          cd "$RUNNER_TEMP/ai-context-automation"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact "$spec"
+      - name: Check merged triggers (no LLM)
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Freeze ephemeral refs at the trusted event SHA, not at a newer concurrent push.
+          git update-ref "refs/remotes/origin/$GITHUB_REF_NAME" "$GITHUB_SHA"
+          git update-ref "refs/heads/$GITHUB_REF_NAME" "$GITHUB_SHA"
+          node "$RUNNER_TEMP/ai-context-automation/node_modules/ai-context/bin/ai-context.mjs" remote trigger > "$RUNNER_TEMP/ai-context-trigger.json"
+          printf 'AI_CONTEXT_TRIGGER '
+          cat "$RUNNER_TEMP/ai-context-trigger.json"
+          node -e 'const fs=require("node:fs"), r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/ai-context-trigger.json")); const lines=["## AI Context trigger: "+r.status,...(r.signals||[]).map(s=>"- "+s.type+": "+s.actual+"/"+s.threshold)]; if(r.status==="READY") lines.push("Recommendation: "+r.recommendationId,"Learning Agent requires explicit user confirmation.","Notification: "+r.notification); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join("\n")+"\n"); if(r.notification==="NEW"){console.log("::notice title=AI Context READY::Confirm the Learning Agent retrospective for recommendation "+r.recommendationId);fs.appendFileSync(process.env.GITHUB_OUTPUT,"artifact=ai-context-ready-"+r.recommendationId+"\n");}'
+      - name: Publish READY notification marker
+        if: steps.check.outputs.artifact != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.check.outputs.artifact }}
+          path: ${{ runner.temp }}/ai-context-trigger.json
+          if-no-files-found: error
+          retention-days: 90

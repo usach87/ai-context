@@ -1,6 +1,6 @@
 {
   "name": "ai-context",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Lightweight project context and controlled self-improvement for AI agents",
   "license": "MIT",
   "type": "module",
@@ -81,7 +81,9 @@
     "self-improvement/remote/README.ru.md",
     "self-improvement/telemetry/provider.mjs",
     "self-improvement/telemetry/README.md",
-    "self-improvement/telemetry/README.ru.md"
+    "self-improvement/telemetry/README.ru.md",
+    "self-improvement/remote/ci-feedback.mjs",
+    "self-improvement/remote/automation.mjs"
   ],
   "scripts": {
     "test": "node --test self-improvement/**/*.test.mjs",

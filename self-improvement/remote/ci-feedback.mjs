@@ -1,0 +1,134 @@
+import { execFileSync } from 'node:child_process';
+import { blobSha, treeHash } from '../feedback/code-evidence.mjs';
+import { createRecord, digest, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../storage/project-records.mjs';
+
+const sha = /^[a-f0-9]{40}$/;
+const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;
+const failures = new Set(['failure','timed_out','action_required','startup_failure','stale']);
+const positive = value => Number.isSafeInteger(value) && value > 0;
+const date = value => {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw Error('Missing CI completion time');
+  return new Date(value).toISOString();
+};
+export function githubApi(repository, execute = execFileSync) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) throw Error('Invalid GitHub repository');
+  return path => JSON.parse(execute('gh', ['api','--hostname','github.com','repos/'+repository+'/'+path],
+    { encoding:'utf8', stdio:['ignore','pipe','pipe'], timeout:30000, maxBuffer:16*1024*1024 }));
+}
+function listPages(api, path, key) {
+  const values = [];
+  for (let page=1; page<=3; page++) {
+    const response = api(path+(path.includes('?')?'&':'?')+'per_page=100&page='+page);
+    const items = key ? response[key] : response;
+    if (!Array.isArray(items) || items.length>100) throw Error('Incomplete GitHub list');
+    values.push(...items);
+    if (items.length<100) {
+      if (key && response.total_count!==values.length) throw Error('Incomplete GitHub page count');
+      return values;
+    }
+  }
+  throw Error('GitHub list exceeds bounded collection limit');
+}
+function readTree(api, commit) {
+  if (!sha.test(commit ?? '')) throw Error('Invalid CI head');
+  const ref = api('git/commits/'+commit);
+  if (ref.sha!==commit || !sha.test(ref.tree?.sha ?? '')) throw Error('CI commit mismatch');
+  const tree = api('git/trees/'+ref.tree.sha+'?recursive=1');
+  if (tree.sha!==ref.tree.sha || tree.truncated!==false || !Array.isArray(tree.tree)) throw Error('Incomplete CI tree');
+  return tree.tree;
+}
+function readReport(api, config, file) {
+  if (file.type!=='blob' || file.mode!=='100644' || !positive(file.size) || file.size>maxArtifactBytes) {
+    throw Error('Invalid CI report blob');
+  }
+  const blob = api('git/blobs/'+file.sha);
+  if (blob.sha!==file.sha || blob.encoding!=='base64' || typeof blob.content!=='string') throw Error('Invalid CI blob response');
+  const bytes = Buffer.from(blob.content,'base64');
+  const content = bytes.toString('utf8');
+  if (bytes.length!==file.size || !Buffer.from(content).equals(bytes) || blobSha(content)!==file.sha) throw Error('CI report blob integrity mismatch');
+  const entry = parseRecord(config.projectId,file.path.slice('.ai-context/'.length),content);
+  if (entry.kind!=='report') throw Error('Expected Task Report');
+  return entry;
+}
+function findPr(api, run, repository, branch) {
+  // GitHub commonly returns an empty workflow_run.pull_requests list, including for old heads.
+  // The commit association is independent of the current PR head.
+  const associations = Array.isArray(run.pull_requests) && run.pull_requests.length ?
+    run.pull_requests : listPages(api,'commits/'+run.head_sha+'/pulls');
+  const numbers = [...new Set(associations.map(item=>item.number))];
+  if (numbers.some(number=>!positive(number)) || numbers.length>100) throw Error('Invalid PR association');
+  const matches = numbers.map(number=>api('pulls/'+number)).filter(pr=>
+    numbers.includes(pr.number) && pr.base?.repo?.full_name===repository && pr.base.ref===branch &&
+    pr.head?.repo?.full_name===repository && pr.head.ref===run.head_branch);
+  if (matches.length!==1) throw Error('CI head has no unique same-repository PR association');
+  return matches[0].number;
+}
+function normalizedJobs(jobs, run, required) {
+  if (!Array.isArray(required) || !required.length || required.length>50 || new Set(required).size!==required.length) {
+    throw Error('Invalid required CI jobs');
+  }
+  const selected = required.map(name=>{
+    const candidates = jobs.filter(job=>job.name===name);
+    if (candidates.length!==1) throw Error('Required CI job missing or ambiguous');
+    const job = candidates[0];
+    if (job.run_id!==run.id || job.run_attempt!==run.run_attempt || job.head_sha!==run.head_sha || job.status!=='completed') {
+      throw Error('CI job does not match exact completed run attempt');
+    }
+    const result = job.conclusion==='success'?'passed':failures.has(job.conclusion)?'failed':
+      ['skipped','neutral'].includes(job.conclusion)?'skipped':'unknown';
+    return {name,result,completedAt:date(job.completed_at)};
+  });
+  const status = failures.has(run.conclusion) && selected.some(job=>job.result==='failed')?'failed':
+    run.conclusion==='success' && selected.every(job=>job.result==='passed')?'passed':'unknown';
+  return {status,observedAt:selected.map(job=>job.completedAt).sort().at(-1),
+    checks:selected.map(({name,result})=>({name,result})).sort((a,b)=>a.name.localeCompare(b.name))};
+}
+export function collectCiAttempt({config}, repository, runId, attempt, api = githubApi(repository)) {
+  if (config.github?.repository!==repository) throw Error('CI repository mismatch');
+  if (!config.modules?.selfImprovement || !config.storage?.project?.enabled || config.feedback?.autoSync!==true) {
+    return {schemaVersion:1,status:'DISABLED',repository,artifacts:[]};
+  }
+  if (!positive(runId) || !positive(attempt)) throw Error('Expected exact workflow run ID and attempt');
+  const endpoint = 'actions/runs/'+runId+'/attempts/'+attempt;
+  const run = api(endpoint);
+  if (run.id!==runId || run.run_attempt!==attempt || run.repository?.full_name!==repository ||
+      run.head_repository?.full_name!==repository || run.event!=='pull_request' ||
+      run.path!==config.github.workflow || run.status!=='completed' || !sha.test(run.head_sha ?? '')) {
+    throw Error('CI run is not a completed configured same-repository PR workflow attempt');
+  }
+  const result = {schemaVersion:1,repository,runId,attempt,head:run.head_sha,artifacts:[]};
+  // Superseded/cancelled runs are not QA failures. Do not feed skipped pre-report gates back into learning.
+  if (!failures.has(run.conclusion) && run.conclusion!=='success') return {...result,status:'IGNORED_CONCLUSION'};
+  const pr = findPr(api,run,repository,config.github.baseBranch);
+  const added = new Map(listPages(api,'pulls/'+pr+'/files').filter(file=>
+    file.status==='added' && reportPath.test(file.filename)).map(file=>[file.filename,file.sha]));
+  const tree = readTree(api,run.head_sha);
+  const codeTreeHash = treeHash(tree);
+  const entries = [];
+  for (const file of tree) {
+    if (!reportPath.test(file.path) || added.get(file.path)!==file.sha) continue;
+    const entry = readReport(api,config,file);
+    const report = entry.record;
+    if (report.codeEvidence?.treeHash!==codeTreeHash) continue;
+    if (report.remote && (report.remote.repository!==repository || report.remote.pr!==pr)) throw Error('Remote report PR mismatch');
+    // Match the exact code tree, not the current PR head. A later correction must not erase a failure.
+    entries.push(entry);
+  }
+  if (!entries.length) return {...result,pr,status:'NO_BOUND_REPORT'};
+  const {status,observedAt,checks} = normalizedJobs(listPages(api,endpoint+'/jobs','jobs'),run,config.github.requiredJobs);
+  if (status==='unknown') return {...result,pr,status:'UNVERIFIED_REQUIRED_JOBS'};
+  for (const parent of entries) {
+    const {issue,runId:taskRunId} = parent.record;
+    const payload = {schemaVersion:1,issue,runId:taskRunId,type:'ci',source:'github',status,observedAt,
+      data:{pr:{number:pr,headSha:run.head_sha,repository,codeTreeHash,reportChecksum:parent.checksum},
+        checks,ciRun:{id:runId,attempt,workflow:run.path}}};
+    // Deterministic identity and bytes, even on replay after a newer attempt/PR head.
+    const normalized = createRecord(config.projectId,'feedback',{...payload,id:'0'.repeat(64),recordedAt:observedAt}).entry.record;
+    const {id:unused,recordedAt,...canonical} = normalized;
+    const item = createRecord(config.projectId,'feedback',{...normalized,id:digest(JSON.stringify(canonical))});
+    validateRetrospectiveLinks(new Map([['parent',parent],[item.key,item.entry]]));
+    result.artifacts.push({path:'.ai-context/'+item.key,checksum:item.entry.checksum,content:item.content});
+  }
+  result.artifacts.sort((a,b)=>a.path.localeCompare(b.path));
+  return {...result,pr,status:'COLLECTED',ciStatus:status};
+}
