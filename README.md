@@ -124,8 +124,8 @@ local Task Report v2, telemetry, feedback, evidence-linked learning proposals, i
 review, paired evaluation, human approval, activation and monitoring.
 
 ```sh
-# After the v0.4.8 tag has been created; otherwise pin a reviewed commit SHA.
-npm install -D github:usach87/ai-context#v0.4.8
+# After the v0.4.9 tag has been created; otherwise pin a reviewed commit SHA.
+npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```
 
@@ -180,3 +180,17 @@ Run `npm run test:e2e` in the source repository. The disposable Git scenario low
 ## Remote Agent reporting (v0.4.8)
 
 Optional read-only Draft PR comment workflow creates a canonical manual report bound to exact code without executing PR code, calling LLMs or pushing. [Guide](self-improvement/remote/README.md) · [RU](self-improvement/remote/README.ru.md).
+
+## Agent-independent operation
+
+Choose the reporting route by capabilities, never the agent's brand. A trusted Git/Node.js
+checkout uses the local CLI; a GitHub-API-only agent can use the optional Remote Agent
+workflow after it has been installed on the consumer's default branch. The ordinary task
+lifecycle, reports, storage, feedback and learning do not require a particular LLM vendor.
+Both `task start` and low-level `report start/finish` default to auto: use a recognized
+supported trace adapter, otherwise manual. Manual means unknown session/model/token usage,
+not a human-only task. Use explicit `--mode=manual` at both low-level boundaries if needed.
+Codex is the current optional interactive trace adapter, not a runtime dependency.
+Controlled evaluation still requires genuine independent comparable interactive trials and
+observed model evidence; agents without a compatible adapter cannot execute these trials.
+See [Telemetry adapters](self-improvement/telemetry/README.md) for the current boundary and limitations.

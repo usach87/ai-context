@@ -22,6 +22,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const home = join(dir, 'home');
   mkdirSync(home);
   const env = { ...process.env, HOME: home, npm_config_cache: join(dir, 'cache'), npm_config_offline: 'true' };
+  delete env.CODEX_SESSION_ID; delete env.CODEX_THREAD_ID;
   const exec = (command, args, cwd) => execFileSync(command, args, { cwd, env,
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const packed = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', dir], root))[0];
@@ -30,7 +31,8 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.md'));
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.ru.md'));
   for (const path of ['self-improvement/remote/index.mjs','self-improvement/remote/README.md',
-    'self-improvement/remote/README.ru.md','examples/project-storage/ai-context-report.yml']) {
+    'self-improvement/remote/README.ru.md','examples/project-storage/ai-context-report.yml',
+    'self-improvement/telemetry/provider.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
@@ -84,8 +86,8 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   writeFileSync(join(a.cwd, 'details.json'), JSON.stringify({ outcome: { criteria: [
     { id: 'check', status: 'passed', source: 'test', evidence: 'Synthetic unit test' },
   ] } }));
-  a.cli('report', 'start', '--mode=manual', '--task-id=sample', '--task=task.json');
-  a.cli('report', 'finish', '--mode=manual', '--task-id=sample', '--summary=Fixture', '--details=details.json');
+  a.cli('report', 'start', '--task-id=sample', '--task=task.json');
+  a.cli('report', 'finish', '--task-id=sample', '--summary=Fixture', '--details=details.json');
   const reports = join(a.init.storage, 'reports');
   const report = json(join(reports, readdirSync(reports)[0]));
   assert.equal(report.githubIssue, null);
@@ -103,7 +105,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const colliding = json(join(a.cwd, 'ai-context.config.json'));
   writeFileSync(join(b.cwd, 'ai-context.config.json'), JSON.stringify(colliding));
   assert.throws(() => b.cli('learning', 'prepare'), /Immutable artifact conflict/);
-  const managed = JSON.parse(a.cli('task', 'start', '--task-id=managed', '--mode=manual'));
+  const managed = JSON.parse(a.cli('task', 'start', '--task-id=managed'));
   const id = '--run-id=' + managed.runId;
   assert.equal(JSON.parse(a.cli('task', 'context', id)).mode, 'manual');
   assert.equal(JSON.parse(a.cli('task', 'finish', id, '--summary=Managed fixture')).state, 'FINALIZED');

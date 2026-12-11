@@ -13,8 +13,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.8 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.8
+# Once the v0.4.9 Git tag exists (not an npm Registry publication):
+npm install -D github:usach87/ai-context#v0.4.9
 npx --no-install ai-context init
 ```
 
@@ -41,8 +41,8 @@ task evidence; load learning skills only when explicitly requested. Never self-a
 {
   "projectId": "example-project",
   "modules": { "selfImprovement": true },
-  "storage": { "local": { "path": "~/.local/state/example-project-codex" } },
-  "telemetry": { "codex": { "sessionsPath": "~/.codex/sessions" } },
+  "storage": { "local": { "path": "~/.local/state/example-project" } },
+  "telemetry": { "enabled": true },
   "evaluation": { "controlsPath": "ai-context.controls.json" },
   "github": {
     "repository": "example-org/example-project",
@@ -75,7 +75,7 @@ edit an ownership marker merely to bypass isolation.
 | Component | Responsibility |
 |---|---|
 | reporting/ | Task Report v2, immutable archived runs, task/outcome normalization |
-| telemetry/ | Codex JSONL reader, root-turn deduplication, token totals and per-role totals |
+| telemetry/ | Optional trace adapters, normalized token/role totals; built-in Codex JSONL adapter |
 | feedback/ | Append-only manual feedback; optional GitHub adapter (PR head, CI, reviews) |
 | learning/ | Bounded local evidence snapshots and content-addressed PROPOSED artifacts |
 | review/ | Six independent semantic checks on a clean baseline |
@@ -115,9 +115,9 @@ npx --no-install ai-context report finish --task-id=fix-example --summary="Fixed
 ```
 
 Use exactly one of --task-id=ID (letters/digits, hyphen/underscore, up to 80 chars) or --issue=N
-for an explicitly linked GitHub Issue. Without a recognized Codex session ID, use the
-explicit `--mode=manual` on BOTH low-level report start and finish (no fabricated metrics; null session/tokens).
-The managed `task start` automatically selects the mode unless explicitly specified.
+for an explicitly linked GitHub Issue. Without a recognized supported trace session, both report commands and managed task start
+select manual (no fabricated metrics; null session/tokens). For explicit manual reporting pass
+`--mode=manual` to BOTH low-level report start and finish.
 Use the same ID and package version for both boundaries. Example details:
 
 ```json
@@ -146,7 +146,7 @@ no observed child event is not proof of no child work. When a task begins mid-tu
 from before start within that same root turn cannot always be distinguished; start at a distinct
 task boundary. Do not launch an unrelated Codex run to reconstruct token data.
 The report stores the installed package version, task category/criteria and Git/configuration
-fingerprint. A version change mid-task is rejected. Manual reports have no Codex model/usage,
+fingerprint. A version change mid-task is rejected. Manual reports have no observed model/usage,
 are included in learning snapshots but are not evaluation or monitoring trials.
 
 ## 2. Feedback
@@ -236,7 +236,8 @@ The frozen plan contains model, settings/environment, package version, exact com
 instruction hashes, target tasks and baseline-owned controls, criteria and numeric trial slots.
 Since v0.4.4 it also freezes content-tree fingerprints, observable runtime, declared context, participant
 references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md) ([RU](evaluation/README.ru.md)).
-For each task, execute two separate fresh Codex sessions, one on the exact baseline and one
+For each task, execute two separate fresh sessions using the same supported trace adapter
+(currently Codex), one on the exact baseline and one
 on the exact candidate, identical settings/permissions and criteria, no cross-arm context.
 Use the **trusted baseline CLI by absolute path**, working in the trial worktree.
 Use the task JSON `{ "category": "evaluation:PLAN_ID:TASK_ID", "complexity": null,
@@ -374,11 +375,12 @@ including correctness, reliability, verification, fewer revisions/interventions 
 findings. Token savings are a possible secondary benefit, not the optimization objective. A justified
 proposal and independently verified improvement do not require a reduction in tokens.
 
-`task start` defaults to auto mode: a recognized session selects codex; otherwise manual.
+`task start` and `report start/finish` default to auto mode: a recognized supported session selects
+its trace adapter; otherwise manual. The existing explicit `--mode=codex` remains supported.
 `--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
 ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
 Optional `telemetry.enabled: false` disables token collection. Session identity remains required for an
-explicit Codex run; independent evaluation still needs comparable, actual sessions and model evidence.
+explicit interactive adapter run; independent evaluation still needs comparable, actual sessions and model evidence.
 Explicit evaluation trials may read the root trace for model identity even with token capture disabled.
 Do not start extra sessions solely to obtain token counts.
 
@@ -426,3 +428,17 @@ Shared projects measure committed reports/feedback on the configured merged base
 ## Remote Agent reporting (v0.4.8)
 
 Optional read-only Draft PR comment workflow creates a canonical manual report bound to exact code without executing PR code, calling LLMs or pushing. [Guide](remote/README.md) · [RU](remote/README.ru.md).
+
+## Agent-independent operation
+
+Choose the reporting route by capabilities, never the agent's brand. A trusted Git/Node.js
+checkout uses the local CLI; a GitHub-API-only agent can use the optional Remote Agent
+workflow after it has been installed on the consumer's default branch. The ordinary task
+lifecycle, reports, storage, feedback and learning do not require a particular LLM vendor.
+Both `task start` and low-level `report start/finish` default to auto: use a recognized
+supported trace adapter, otherwise manual. Manual means unknown session/model/token usage,
+not a human-only task. Use explicit `--mode=manual` at both low-level boundaries if needed.
+Codex is the current optional interactive trace adapter, not a runtime dependency.
+Controlled evaluation still requires genuine independent comparable interactive trials and
+observed model evidence; agents without a compatible adapter cannot execute these trials.
+See [Telemetry adapters](telemetry/README.md) for the current boundary and limitations.

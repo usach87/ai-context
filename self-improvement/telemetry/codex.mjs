@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { expandPath } from '../config.mjs';
 const fields = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 
 export function readSessionRecords(path) {
@@ -135,3 +136,28 @@ export function collectTaskTrace(sessions, sessionId, marker, root) {
     return { allEvents, telemetry: { status: 'observed', reason: null } };
   } catch (error) { return { allEvents: [], telemetry: unavailable(classify(error)) }; }
 }
+
+export function modelFromRecords(records) {
+  const models = new Set(records.filter(record => record.type === 'turn_context')
+    .map(record => record.payload?.model).filter(value => typeof value === 'string' && value.trim()));
+  return models.size === 1 ? [...models][0] : null;
+}
+
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export const codexAdapter = Object.freeze({
+  validSessionId(id) { return typeof id === 'string' && uuid.test(id); },
+  sessionId(env) {
+    const id = env.CODEX_SESSION_ID ?? env.CODEX_THREAD_ID;
+    return this.validSessionId(id) ? id : null;
+  },
+  open(root, config, sessionId) {
+    const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
+    return {
+      readRoot: () => readRootTrace(sessions, sessionId),
+      collect: (marker, trace) => collectTaskTrace(sessions, sessionId, marker, trace),
+      prefix: tracePrefix,
+      actions: toolActions,
+      model: modelFromRecords,
+    };
+  },
+});

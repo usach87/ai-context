@@ -59,3 +59,7 @@ Historical decisions belong in separate historical/ADR documentation, not active
 ## Self-Improvement objective
 
 Optimize future task quality and engineering workflow through evidence, controlled evaluation and human approval. Token use is secondary diagnostic information, not a prerequisite for learning or activation.
+
+## Agent independence
+
+Choose Local Agent or Remote Agent by actual capabilities. Use the canonical AGENTS.md and portable skill loaders. Telemetry is optional; the core must not read vendor session environment variables directly. See [optional adapters](../self-improvement/telemetry/README.md). Do not require a specific LLM for an ordinary task or claim support for an unimplemented trace format.

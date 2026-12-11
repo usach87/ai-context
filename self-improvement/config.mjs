@@ -36,7 +36,7 @@ export function defaultConfig(root) {
   const suffix = createHash('sha256').update(root).digest('hex').slice(0, 12);
   return { projectId: name + '-' + suffix, modules: { selfImprovement: true },
     storage: { local: { path: '~/.local/state/ai-context/' + name + '-' + suffix } },
-    telemetry: { codex: { sessionsPath: '~/.codex/sessions' } },
+    telemetry: { enabled: true },
     evaluation: { controlsPath: controlsName } };
 }
 export function validateConfig(config) {

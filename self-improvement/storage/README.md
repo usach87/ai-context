@@ -41,7 +41,7 @@ Do not ignore .ai-context/ in Git. Review the initial changes and commit them.
 
 1. Follow the task-reporting skill. Run report start before work and report finish after
    the actual review and tests. Use --mode=manual for both boundaries if no compatible
-   Codex trace exists. The finish command returns the immutable runId.
+   supported interactive trace exists. The finish command returns the immutable runId.
 2. Preview exactly the completed run and any recorded feedback; inspect all fields
    for secrets, personal and confidential information. Then export explicitly:
 

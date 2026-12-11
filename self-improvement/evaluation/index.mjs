@@ -11,7 +11,7 @@ import { readReview, repositoryBaseline } from '../review/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
 import { validateCandidate } from '../activation/candidate.mjs';
 import { makeHardening, validateTrial, verifyTrialOutput, qualityMetrics, sessionIdPattern } from './integrity.mjs';
-import { sumUsage } from '../telemetry/codex.mjs';
+import { sumUsage } from '../telemetry/index.mjs';
 
 const commitPattern = /^[a-f0-9]{40}$/;
 const idPattern = /^[a-f0-9]{64}$/;

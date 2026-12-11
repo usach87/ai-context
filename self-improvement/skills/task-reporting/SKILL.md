@@ -7,12 +7,15 @@ description: Run the deterministic task lifecycle and export reviewed, sanitized
 
 These instructions are loaded on demand by AGENTS.md. No hooks, background workers, extra LLM calls,
 or automatic learning are required. Follow the normal project developer, review and QA workflow.
+Select the route by capabilities, not product or vendor: a trusted Git/Node checkout uses Local Agent;
+GitHub-API-only access uses the Remote Agent section below. If neither route is available, report a blocker.
+No supported trace adapter is required for an ordinary local task.
 
 1. Select the intended named Git worktree/branch before starting. Use a unique task ID (or an
    explicitly linked Issue). Prepare a small sanitized task JSON at a unique per-task temporary
    path outside Git with category, complexity and measurable acceptance criteria.
    Run `npx --no-install ai-context task start --task-id=ID --task=/tmp/task.json`.
-   Task start defaults to auto mode (manual if there is no recognized Codex session). Token capture is
+   Task start defaults to auto mode (manual if there is no recognized supported trace adapter/session). Token capture is
    best-effort diagnostics, not a task success criterion. Use explicit manual mode if appropriate.
    A missing or invalid trace leaves usage unknown; continue collecting real outcome evidence.
    The returned runId
@@ -70,7 +73,7 @@ requested bounded retrospectives and independent review/evaluation. Never automa
 instructions or perform human approval. Keep the full local archive and lifecycle state outside Git.
 Exclude .ai-context/ from production, container and package outputs.
 
-## Remote agents without a local CLI (v0.4.8, optional)
+## Remote agents without a local CLI (optional)
 
 Prefer the normal managed task lifecycle above whenever a trusted Git/Node checkout is available.
 For GitHub-API-only tasks, use the Remote Agent protocol in the package's

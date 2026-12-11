@@ -29,7 +29,7 @@ attest comparability. No arbitrary commands, credential capture or network looku
 
 ## Execute and preserve each trial
 
-Use one fresh actual Codex session per arm and task, different from the preparer, reviewer and QA.
+Use one fresh actual interactive session per arm and task with the same supported trace adapter, different from the preparer, reviewer and QA. Currently the built-in adapter is Codex; other trace formats are not supported for trials. Never substitute manual or invented session/model evidence.
 Use the frozen numeric slot and task JSON as in the main README. Create a JSON context file outside
 the worktree with exactly the declared values, e.g.:
 

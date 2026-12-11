@@ -4,6 +4,7 @@ import { realpathSync } from 'node:fs';
 import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
 import { taskKey } from '../identity.mjs';
 import { version } from '../version.mjs';
+import { isReportMode, resolveReportMode, sessionForMode } from '../telemetry/provider.mjs';
 import { normalizeTask, normalizeOutcome, readArchivedRun } from '../reporting/report-v2.mjs';
 import { executeReport, completePreparedRun, validateDetails } from '../reporting/index.mjs';
 import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
@@ -38,12 +39,6 @@ function checkout(root) {
   catch { return { worktree, branch: null, detached: git(root, ['rev-parse', 'HEAD']) }; }
 }
 
-function session(mode) {
-  if (mode === 'manual') { return null; }
-  const id = process.env.CODEX_SESSION_ID ?? process.env.CODEX_THREAD_ID;
-  if (!uuid.test(id ?? '')) { throw Error('No active Codex session; explicitly use --mode=manual for unknown usage'); }
-  return id;
-}
 const selection = issue => typeof issue === 'number' ? { issue: String(issue) } : { taskId: issue.slice(5) };
 
 export class LifecycleManager {
@@ -68,7 +63,7 @@ export class LifecycleManager {
   read(id) {
     const run = JSON.parse(this.store.read(this.key(id)));
     if (!run || run.schemaVersion !== 1 || run.runId !== id || run.projectId !== this.config.projectId ||
-        !states.includes(run.state) || !['manual', 'codex'].includes(run.mode) ||
+        !states.includes(run.state) || !isReportMode(run.mode) ||
         typeof run.shared !== 'boolean' || typeof run.aiContextVersion !== 'string' ||
         typeof run.checkout?.worktree !== 'string' ||
         (run.mode === 'manual' ? run.sessionId !== null : !uuid.test(run.sessionId ?? '')) ||
@@ -95,8 +90,8 @@ export class LifecycleManager {
     }
   }
   assertSession(run) {
-    if (session(run.mode) !== run.sessionId) {
-      throw Error('Run belongs to another Codex session; do not attribute new-session tokens to it');
+    if (sessionForMode(run.mode) !== run.sessionId) {
+      throw Error('Run belongs to another telemetry session; do not attribute new-session tokens to it');
     }
   }
   transition(run, state, extra = {}) {
@@ -117,9 +112,8 @@ export class LifecycleManager {
   start({ issue, mode = 'auto', task = {} }) {
     return this.lock(() => {
       taskKey(issue);
-      if (!['auto', 'manual', 'codex'].includes(mode)) { throw Error('Invalid task mode'); }
-      if (mode === 'auto') { mode = uuid.test(process.env.CODEX_SESSION_ID ?? process.env.CODEX_THREAD_ID ?? '') ? 'codex' : 'manual'; }
-      const sessionId = session(mode);
+      mode = resolveReportMode(mode);
+      const sessionId = sessionForMode(mode);
       const normalized = normalizeTask(task);
       if (normalized.category?.startsWith('evaluation:')) { throw Error('Evaluation trials use the separate evaluation workflow'); }
       const shared = Boolean(this.config.storage.project?.enabled);
@@ -133,7 +127,7 @@ export class LifecycleManager {
       }
       if (sessionId && this.all().some(run => run.sessionId === sessionId &&
           ['STARTING', 'RUNNING', 'ABANDONING'].includes(run.state))) {
-        throw Error('Another managed task is active in this Codex session');
+        throw Error('Another managed task is active in this telemetry session');
       }
       this.store.mkdir('lifecycle/runs');
       this.store.mkdir('lifecycle/finish');
