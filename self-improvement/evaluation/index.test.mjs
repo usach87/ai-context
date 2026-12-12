@@ -9,7 +9,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from './integrity.mjs';
 import { executeReport } from '../reporting/index.mjs';
 import { openProject } from '../config.mjs';
-import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
 import { prepareEvaluation, recordEvaluation, readEvaluation, taskInput, verifyOutput } from './index.mjs';

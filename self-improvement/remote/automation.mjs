@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
-import { check } from '../triggers/engine.mjs';
-import { collectCiAttempt, githubApi } from './ci-feedback.mjs';
+import { check } from '../triggers/engine/index.mjs';
+import { collectCiAttempt, githubApi } from './ci-feedback/index.mjs';
 import { reconcileMerged } from './reconciliation.mjs';
 
 const hex = /^[a-f0-9]{64}$/;

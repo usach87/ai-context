@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { blobSha, treeHash } from '../feedback/code-evidence.mjs';
-import { createRecord, digest, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../storage/project-records.mjs';
+import { blobSha, treeHash } from '../../feedback/code-evidence.mjs';
+import { createRecord, digest, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../../storage/project-records.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
 const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;

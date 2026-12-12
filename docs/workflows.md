@@ -62,3 +62,7 @@ Delete if not applicable.
 5. Review the diff before broader checks.
 
 Golden example: `[path]`
+
+## Module and test layout
+
+In this repository, a same-stem implementation/test pair belongs to a named directory (`feature/index.mjs` and `feature/index.test.mjs`), rather than sibling `feature.mjs` and `feature.test.mjs`. Leave standalone files and existing index pairs as they are. Preserve public entry points; update imports, documentation, package entries and recursive test discovery together. Run `npm test` and `npm pack --dry-run` before publishing.

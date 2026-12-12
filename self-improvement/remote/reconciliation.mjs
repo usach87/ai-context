@@ -1,4 +1,4 @@
-import { collectCiAttempt, githubApi } from './ci-feedback.mjs';
+import { collectCiAttempt, githubApi } from './ci-feedback/index.mjs';
 import { parseRecord, validateRetrospectiveLinks, json } from '../storage/project-records.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
 

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { prepare, saveProposal } from '../learning/index.mjs';
 import { checkIds, prepareReview, readReview, saveReview } from './index.mjs';
 

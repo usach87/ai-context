@@ -1,8 +1,9 @@
-import { triggerPolicy, rules } from './policy.mjs';
-import { readBase } from './base.mjs';
-import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../learning/index.mjs';
-import { saveRecipe } from '../learning/portable.mjs';
-import { createRecord, json } from '../storage/project-records.mjs';
+import { triggerPolicy, rules } from '../policy.mjs';
+import { readBase } from '../base.mjs';
+import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../../learning/index.mjs';
+import { saveRecipe } from '../../learning/portable.mjs';
+import { createRecord, json } from '../../storage/project-records.mjs';
+import { trackingFor, interventionCount, eventKey } from '../../interventions/index.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 export const runRef = report => 'run:' + report.issue + ':' + report.runId;
@@ -27,6 +28,32 @@ export function assess(records, policy) {
     .filter(report => report && completed(report)).map(report => report.issue));
   const freshRuns = new Set([...reports.keys()].filter(ref => !coveredRuns.has(ref)));
   const freshFeedback = feedback.filter(event => !coveredFeedback.has('feedback:' + event.id));
+  const observations = new Map();
+  const reviewedEvents = new Set();
+  for (const event of feedback) {
+    if (event.type !== 'intervention') continue;
+    const items = observations.get(runRef(event)) ?? [];
+    items.push(event); observations.set(runRef(event), items);
+    if (coveredFeedback.has('feedback:' + event.id)) {
+      for (const item of event.data.events) reviewedEvents.add(eventKey(event.issue, item.eventId));
+    }
+  }
+  for (const ref of coveredRuns) {
+    const report = reports.get(ref)?.record;
+    for (const item of report?.outcome.interventionTracking?.events ?? []) {
+      reviewedEvents.add(eventKey(report.issue, item.eventId));
+    }
+  }
+  const freshInterventionEvents = new Set();
+  const addTracked = (issue, events, ref) => {
+    for (const item of events) {
+      const key = eventKey(issue, item.eventId);
+      if (!reviewedEvents.has(key)) {
+        freshInterventionEvents.add(key);
+        add('HUMAN_INTERVENTIONS', issue, ref);
+      }
+    }
+  };
   const evidence = Object.fromEntries(rules.map(([type]) => [type, new Map()]));
   const add = (type, issue, ref) => {
     const refs = evidence[type].get(issue) ?? new Set();
@@ -36,9 +63,11 @@ export function assess(records, policy) {
     const report = reports.get(ref).record;
     if (completed(report) && !completedTasks.has(report.issue)) { add('TASK_VOLUME', report.issue, ref); }
     if (failure(report)) { add('QA_FAILURES', report.issue, ref); }
-    if (intervened(report)) { add('HUMAN_INTERVENTIONS', report.issue, ref); }
+    if (report.outcome.interventionTracking) { addTracked(report.issue, report.outcome.interventionTracking.events, ref); }
+    else if (intervened(report)) { add('HUMAN_INTERVENTIONS', report.issue, ref); }
   }
   for (const event of freshFeedback) {
+    if (event.type === 'intervention') { addTracked(event.issue, event.data.events, 'feedback:' + event.id); }
     if (event.type === 'ci' && event.source === 'github' && event.status === 'failed') {
       add('QA_FAILURES', event.issue, 'feedback:' + event.id);
     }
@@ -57,7 +86,13 @@ export function assess(records, policy) {
     newTasks: evidence.TASK_VOLUME.size, reasons, signals,
     coverage: { reports: reports.size, feedback: feedback.length, retrospectives: history.length,
       unreviewedRuns: freshRuns.size, unreviewedFeedback: freshFeedback.length,
-      unknownInterventions: [...freshRuns].filter(ref => reports.get(ref).record.outcome.humanInterventions == null).length },
+      unknownInterventions: [...freshRuns].filter(ref =>
+        interventionCount(reports.get(ref).record, observations.get(ref)) == null).length,
+      knownInterventions: [...freshRuns].filter(ref =>
+        interventionCount(reports.get(ref).record, observations.get(ref)) != null).length,
+      partialInterventionRuns: [...freshRuns].filter(ref =>
+        trackingFor(reports.get(ref).record, observations.get(ref))?.coverage === 'partial').length,
+      distinctUnreviewedInterventionEvents: freshInterventionEvents.size },
     recommendedAction: reasons.length ? 'learning-agent (explicit user request only)' : null,
     internal: { reports, feedback, history, freshRuns, freshFeedback, coveredFeedback } };
 }

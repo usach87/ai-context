@@ -17,6 +17,9 @@ retrospective, not a mandatory extra model call after each task.
 2. Inspect metrics and separate independent tasks from repeat runs of one task. Distinguish an agent's
    assessment from check evidence, CI observations, review findings, and explicit user feedback.
    A PR merge is not user acceptance; a check later passing does not erase an earlier failure.
+   Structured intervention observations are agent-reported. Partial coverage is not zero; use
+   distinctObservedInterventions for deduplicated observed events, not legacy per-run sums.
+   Cite the exact parent run and late feedback refs; never infer user intervention from CI alone.
    Compare similar task types and instruction hashes when available; token savings alone are not quality.
    For a shared project with monitoring configured, optionally inspect `npx --no-install ai-context
    monitoring history --limit=10` as one command to learn from previous improvements. Treat published

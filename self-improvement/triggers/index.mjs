@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { check, history, prepareRetrospective, recordRetrospective } from './engine.mjs';
+import { check, history, prepareRetrospective, recordRetrospective } from './engine/index.mjs';
 
 const actions = { check: [], status: [], explain: [], history: ['limit'],
   prepare: ['recommendation', 'limit'], record: ['preparation', 'result'] };

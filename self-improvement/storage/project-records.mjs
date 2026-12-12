@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { taskKey } from '../identity.mjs';
-import { normalizeOutcome, normalizeTask } from '../reporting/report-v2.mjs';
+import { normalizeOutcome, normalizeTask } from '../reporting/report-v2/index.mjs';
+import { normalizeTracking, trackingFor, eventKey } from '../interventions/index.mjs';
 
 export const maxArtifactBytes = 64 * 1024;
 export const maxRecords = 10000;
@@ -104,6 +105,9 @@ function report(value) {
     checks: list(fields({ name: short, result: text })),
     decisions: list(fields({ findingId: short, status: choice('accepted', 'rejected', 'needs-investigation', 'escalated'), reason: text })),
   })({ ...value, usageByRole: value.usageByRole ?? { root: null, subagents: null } });
+  if (value.outcome.interventionTracking !== undefined) {
+    clean.outcome.interventionTracking = normalizeTracking(value.outcome.interventionTracking);
+  }
   if (value.codeEvidence !== undefined) { clean.codeEvidence = fields({ commit: sha, treeHash: hex })(value.codeEvidence); }
   if (value.telemetry !== undefined) {
     clean.telemetry = fields({ status: choice('observed', 'unavailable', 'disabled'),
@@ -141,13 +145,15 @@ function report(value) {
 const feedbackTypes = {
   'user-feedback': ['accepted', 'rejected', 'needs-changes'], 'review-finding': ['reported', 'resolved', 'rejected'],
   regression: ['reported', 'confirmed', 'resolved'], correction: ['required', 'completed'],
+  intervention: ['complete', 'partial'],
   'pr-state': ['open', 'closed', 'merged'], ci: ['passed', 'failed', 'pending', 'unknown'],
   review: ['approved', 'changes_requested', 'review_required', 'unknown'],
 };
 function feedback(value) {
   const type = choice(...Object.keys(feedbackTypes))(value.type);
   const github = ['pr-state', 'ci', 'review'].includes(type);
-  const source = choice(...(github ? ['github'] : type === 'user-feedback' ? ['user'] : ['user', 'agent']))(value.source);
+  const source = choice(...(github ? ['github'] : type === 'user-feedback' ? ['user'] :
+    type === 'intervention' ? ['agent'] : ['user', 'agent']))(value.source);
   const data = github ? fields({
     pr: input => {
       const base = fields({ number: count, headSha: sha })(input);
@@ -159,7 +165,9 @@ function feedback(value) {
     ...(type === 'ci' ? { checks: list(fields({ name: short, result: choice('passed', 'failed', 'pending', 'skipped', 'unknown') })) } : {}),
     ...(type === 'review' ? { reviews: list(fields({ state: choice('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'),
       commitSha: nullable(sha) })) } : {}),
-  })(value.data) : fields({ note: safeText(500), reference: safeText(500) })(value.data);
+  })(value.data) : type === 'intervention' ? normalizeTracking(value.data) :
+    fields({ note: safeText(500), reference: safeText(500) })(value.data);
+  if (type === 'intervention' && data.coverage !== value.status) { throw Error('Intervention coverage mismatch'); }
   // Optional exact GitHub Actions attempt provenance; existing canonical records remain unchanged.
   if (type === 'ci' && value.data.ciRun !== undefined) {
     data.ciRun = fields({ id: count, attempt: count, workflow: pattern(/^\.github\/workflows\/[A-Za-z0-9_.\/-]+\.ya?ml$/) })(value.data.ciRun);
@@ -311,6 +319,23 @@ export function validateRetrospectiveLinks(records) {
   }
   for (const parent of feedback.values()) {
     if (!runs.has(parent)) { throw Error('Project feedback has no matching report'); }
+  }
+  // Validate append-only observations against their exact run and reject conflicting identities.
+  const interventionFeedback = new Map(), categories = new Map();
+  for (const { kind, record } of records.values()) {
+    if (kind !== 'feedback' || record.type !== 'intervention') continue;
+    const { id, recordedAt, ...payload } = record;
+    if (digest(JSON.stringify(payload)) !== id) { throw Error('Invalid intervention feedback identity'); }
+    const items = interventionFeedback.get(ref(record)) ?? [];
+    items.push(record); interventionFeedback.set(ref(record), items);
+  }
+  for (const [run, entry] of reportEntries) {
+    const tracking = trackingFor(entry.record, interventionFeedback.get(run) ?? []);
+    for (const event of tracking?.events ?? []) {
+      const key = eventKey(entry.record.issue, event.eventId);
+      if (categories.has(key) && categories.get(key) !== event.category) { throw Error('Conflicting intervention category'); }
+      categories.set(key, event.category);
+    }
   }
   const recipes = new Map();
   for (const { kind, record } of records.values()) {

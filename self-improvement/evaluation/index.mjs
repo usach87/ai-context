@@ -8,7 +8,7 @@ import { posix } from 'node:path';
 const { basename, join } = posix;
 import { hash, readProposal, writeImmutable } from '../learning/index.mjs';
 import { readReview, repositoryBaseline } from '../review/index.mjs';
-import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { validateCandidate } from '../activation/candidate.mjs';
 import { makeHardening, validateTrial, verifyTrialOutput, qualityMetrics, sessionIdPattern } from './integrity.mjs';
 import { sumUsage } from '../telemetry/index.mjs';

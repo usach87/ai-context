@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultConfig } from '../config.mjs';
-import { resolveReportMode, sessionForMode, openTelemetryAdapter } from './provider.mjs';
+import { defaultConfig } from '../../config.mjs';
+import { resolveReportMode, sessionForMode, openTelemetryAdapter } from './index.mjs';
 
 const sid='66666666-6666-4666-8666-666666666666';
 test('agent-independent defaults and no trace provider require no vendor identity',()=>{

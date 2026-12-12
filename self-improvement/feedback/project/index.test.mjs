@@ -5,17 +5,17 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openProject } from '../config.mjs';
-import { LifecycleManager } from '../lifecycle/manager.mjs';
-import { ProjectStorage } from '../storage/project-storage.mjs';
-import { createRecord, json } from '../storage/project-records.mjs';
-import { check } from '../triggers/engine.mjs';
-import { localTree, treeHash, captureCodeEvidence } from './code-evidence.mjs';
-import { collectPr, pending, previewBatch, exportBatch, recordShared, syncPending } from './project.mjs';
+import { openProject } from '../../config.mjs';
+import { LifecycleManager } from '../../lifecycle/manager/index.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { createRecord, json } from '../../storage/project-records.mjs';
+import { check } from '../../triggers/engine/index.mjs';
+import { localTree, treeHash, captureCodeEvidence } from '../code-evidence.mjs';
+import { collectPr, pending, previewBatch, exportBatch, recordShared, syncPending } from './index.mjs';
 
 const repo = 'fixture/project';
 const prNumber = 42;
-const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const commit = (root, message) => { git(root, 'add', '.'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD'); };
@@ -194,4 +194,34 @@ test('batch tampering and mismatched feedback parent reject without writes', t =
     pr: { ...a.artifacts[0].record.data.pr, reportChecksum: '0'.repeat(64) } } };
   assert.throws(() => f.storage.write([createRecord('fixture', 'feedback', changed)]), /binding/);
   assert.equal(f.storage.validate().counts.feedback, 0);
+});
+
+test('historical interventions import through the shared CLI without rewriting a merged report', t => {
+  const f = fixture(t);
+  merge(f);
+  const old = readFileSync(join(f.root,'.ai-context',f.key),'utf8');
+  assert.equal(check(f.project).coverage.unknownInterventions,1);
+  const input = {type:'intervention',source:'agent',status:'complete',
+    data:{coverage:'complete',events:[{eventId:'a'.repeat(64),category:'ci-failure'}]}};
+  const path = join(f.temp,'intervention.json');
+  writeFileSync(path,json(input));
+  const result = cmd(f.root,'feedback','record-shared','--task-id=example','--run-id='+f.runId,'--event='+path);
+  assert.equal(result.count,1);
+  assert.equal(cmd(f.root,'feedback','preview','--batch='+result.batchId).count,1);
+  assert.equal(cmd(f.root,'feedback','export','--batch='+result.batchId).written.length,1);
+  assert.equal(cmd(f.root,'feedback','export','--batch='+result.batchId).written.length,0);
+  assert.equal(cmd(f.root,'feedback','record-shared','--task-id=example','--run-id='+f.runId,'--event='+path).count,0);
+  assert.equal(readFileSync(join(f.root,'.ai-context',f.key),'utf8'),old);
+  assert.equal(check(f.project).coverage.unknownInterventions,1,'unmerged observations do not affect trigger');
+  commit(f.root,'Historical intervention evidence');
+  const next=check(f.project);
+  assert.equal(next.coverage.unknownInterventions,0);
+  assert.equal(next.coverage.knownInterventions,1);
+  assert.equal(next.coverage.distinctUnreviewedInterventionEvents,1);
+  assert.equal(next.signals.find(x=>x.type==='HUMAN_INTERVENTIONS').actual,1);
+  assert.equal(f.storage.validate().counts.feedback,1);
+  const conflicting=recordShared(f.project,'task-example',f.runId,{...input,status:'partial',
+    data:{coverage:'partial',events:[{eventId:'b'.repeat(64),category:'defect'}]}});
+  assert.throws(()=>exportBatch(f.project,conflicting.batchId),/Conflicting complete/);
+  assert.equal(f.storage.validate().counts.feedback,1);
 });

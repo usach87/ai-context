@@ -2,9 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { asStorage } from '../storage/index.mjs';
-import { taskKey } from '../identity.mjs';
-import { version } from '../version.mjs';
+import { asStorage } from '../../storage/index.mjs';
+import { taskKey } from '../../identity.mjs';
+import { version } from '../../version.mjs';
+import { normalizeTracking } from '../../interventions/index.mjs';
 
 const criterionStatuses = ['passed', 'failed', 'not-run', 'unknown'];
 const evidenceSources = ['agent', 'test', 'ci', 'user'];
@@ -67,14 +68,21 @@ export function normalizeOutcome(task, input = {}) {
   const allKnown = criteria.length > 0 && criteria.every(item => ['passed', 'failed'].includes(item.status));
   const verificationStatus = criteria.some(item => item.status === 'failed') ? 'failed' :
     allKnown && criteria.every(item => item.status === 'passed') ? 'passed' : 'unverified';
+  const tracked = input.interventionTracking === undefined ? null : normalizeTracking(input.interventionTracking);
+  const interventions = tracked ? (tracked.coverage === 'complete' ? tracked.events.length : null) :
+    nullableCount(input.humanInterventions, 'humanInterventions');
+  if (tracked && input.humanInterventions !== undefined && input.humanInterventions !== interventions) {
+    throw Error('Intervention count must match declared coverage and events');
+  }
   return {
     verificationStatus,
     criteria,
     criteriaMet: allKnown ? criteria.filter(item => item.status === 'passed').length : null,
     criteriaTotal: criteria.length || null,
     revisionCount: nullableCount(input.revisionCount, 'revisionCount'),
-    humanInterventions: nullableCount(input.humanInterventions, 'humanInterventions'),
+    humanInterventions: interventions,
     unresolvedFindings: nullableCount(input.unresolvedFindings, 'unresolvedFindings'),
+    ...(tracked ? { interventionTracking: tracked } : {}),
   };
 }
 
@@ -99,7 +107,7 @@ export function captureConfiguration(cwd = process.cwd()) {
 }
 
 // Legacy API: model extraction belongs to the interactive trace adapter.
-export { modelFromRecords } from '../telemetry/codex.mjs';
+export { modelFromRecords } from '../../telemetry/codex.mjs';
 
 export function runIdFor(marker) {
   // Legacy active markers have no UUID. A stable identity enables safe recovery.

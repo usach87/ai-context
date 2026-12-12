@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
-import { taskKey } from '../identity.mjs';
-import { version } from '../version.mjs';
-import { isReportMode, resolveReportMode, sessionForMode } from '../telemetry/provider.mjs';
-import { normalizeTask, normalizeOutcome, readArchivedRun } from '../reporting/report-v2.mjs';
-import { executeReport, completePreparedRun, validateDetails } from '../reporting/index.mjs';
-import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
+import { captureCodeEvidence } from '../../feedback/code-evidence.mjs';
+import { taskKey } from '../../identity.mjs';
+import { version } from '../../version.mjs';
+import { mergeEvents, normalizeIntervention, normalizeTracking } from '../../interventions/index.mjs';
+import { isReportMode, resolveReportMode, sessionForMode } from '../../telemetry/provider/index.mjs';
+import { normalizeTask, normalizeOutcome, readArchivedRun } from '../../reporting/report-v2/index.mjs';
+import { executeReport, completePreparedRun, validateDetails } from '../../reporting/index.mjs';
+import { ProjectStorage, prepareExport } from '../../storage/project-storage.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -72,6 +73,9 @@ export class LifecycleManager {
     }
     if (JSON.stringify(normalizeTask(run.task)) !== JSON.stringify(run.task)) { throw Error('Invalid frozen task definition'); }
     taskKey(run.issue);
+    if (run.interventions !== undefined && JSON.stringify(mergeEvents(run.interventions)) !== JSON.stringify(run.interventions)) {
+      throw Error('Invalid local intervention journal');
+    }
     return run;
   }
   all() {
@@ -180,6 +184,22 @@ export class LifecycleManager {
     }
     return run;
   }
+  intervention(id, input) {
+    return this.lock(() => {
+      const run = this.read(id);
+      this.assertCheckout(run);
+      this.assertSession(run);
+      if (run.state !== 'RUNNING' || this.store.exists(this.pendingKey(id)) ||
+          this.marker(run.issue)?.runId !== id) { throw Error('Intervention requires an active task run'); }
+      const event = normalizeIntervention(input);
+      const events = mergeEvents(run.interventions ?? [], [event]);
+      const next = { ...run, interventions: events, updatedAt: now() };
+      if (JSON.stringify(run.interventions ?? []) !== JSON.stringify(events)) {
+        this.store.write(this.key(id), json(next));
+      }
+      return { runId: id, issue: run.issue, coverage: 'partial', events };
+    });
+  }
   finish(id, { summary, details = {}, status = 'completed' }) {
     return this.lock(() => {
       let run = this.read(id);
@@ -197,6 +217,13 @@ export class LifecycleManager {
         throw Error('Finish requires a summary and completed|failed|cancelled execution status');
       }
       validateDetails(details);
+      if (run.interventions?.length) {
+        const supplied = details.outcome?.interventionTracking;
+        const tracked = supplied === undefined ? { coverage: 'partial', events: [] } : normalizeTracking(supplied);
+        details = { ...details, outcome: { ...details.outcome, interventionTracking: {
+          coverage: tracked.coverage, events: mergeEvents(run.interventions, tracked.events),
+        } } };
+      }
       normalizeOutcome(run.task, details.outcome);
       const report = executeReport(this.project, { action: 'finish', issue: run.issue,
         mode: run.mode, expectedRunId: id, pendingKey: this.pendingKey(id), summary, details, status });

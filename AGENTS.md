@@ -95,3 +95,7 @@ Prioritize verified improvements to future task outcomes and engineering workflo
 ## Agent portability
 
 Select workflows by available capabilities, not the agent vendor. Keep canonical instructions and skills tool-independent. Keep provider-specific session discovery and trace parsing in optional adapters; ordinary task reports must work without telemetry. Document unsupported trial evidence and never relax independent quality gates. Preserve existing published tags.
+
+## Module layout
+
+When a module has a same-stem test file, colocate both in a named module directory: `feature.mjs` + `feature.test.mjs` become `feature/index.mjs` + `feature/index.test.mjs`. Apply the same convention to new modules and their colocated tests. Existing `index.mjs` + `index.test.mjs` pairs already follow it; standalone files need no extra directory. Keep public package entry points stable. When moving a module, update relative imports, documentation links, package file entries and test discovery; verify the full suite and `npm pack --dry-run`. Do not change behavior as part of a layout-only move.

@@ -8,7 +8,7 @@ const { join } = posix;
 import { history } from '../activation/index.mjs';
 import { hash, writeImmutable } from '../learning/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
-import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { sumUsage } from '../reporting/index.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { sourcePolicy, readSource, sharedEvidence, reportedTokens, selectionEvidence, monitoringHistory } from './shared.mjs';

@@ -28,7 +28,13 @@ No supported trace adapter is required for an ordinary local task.
    no further action. For READY, report the recommendationId and reasons to the owner; do not
    invoke Learning Agent automatically or interrupt the requested development task. If the base
    is unavailable or the policy is invalid, report the blocker; do not fetch or change refs.
-2. Execute the task and actual checks under the project instructions. Keep local working drafts
+2. Execute the task and actual checks under the project instructions. Record corrective user events as they occur with
+   `task intervention --run-id=RUN_ID --event=/tmp/intervention.json` (local CLI). See the installed
+   self-improvement/interventions/README.md for the stable opaque event ID and category contract.
+   Do not count new requirements, approvals, merges or autonomous fixes. At finish declare complete
+   coverage only if the entire run was observed; otherwise leave partial/null. Remote agents carry
+   the same sanitized event list in details.outcome.interventionTracking of the report request.
+   Import known historical interventions as append-only feedback, never rewrite reports. Keep local working drafts
    outside Git. If interrupted, inspect `npx --no-install ai-context task status` and use
    `npx --no-install ai-context task resume --run-id=RUN_ID` in the same checkout.
    Resume does not invent a missing task boundary or attribute new-session tokens to an old run.

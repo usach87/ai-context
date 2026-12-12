@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 const githubEvents = (...args) => normalizeGitHubEvents(...args, 'example-org/example-project');
-import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { appendFeedback, githubEvents as normalizeGitHubEvents, manualEvent } from '../feedback/index.mjs';
 import { buildSnapshot, prepare, saveProposal } from './index.mjs';
 

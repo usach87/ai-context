@@ -5,13 +5,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, readFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LifecycleManager } from './manager.mjs';
-import { openProject } from '../config.mjs';
-import { ProjectStorage } from '../storage/project-storage.mjs';
-import { appendFeedback, manualEvent } from '../feedback/index.mjs';
-import { version } from '../version.mjs';
+import { LifecycleManager } from './index.mjs';
+import { openProject } from '../../config.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { appendFeedback, manualEvent } from '../../feedback/index.mjs';
+import { version } from '../../version.mjs';
 
-const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const json = value => JSON.stringify(value) + '\n';
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -376,4 +376,37 @@ test('retry export accepts identical partially written artifacts without duplica
   assert.equal(manager.export(runId, preview.previewId).state, 'EXPORTED');
   assert.equal(storage.validate().total, 2);
   assert.equal(manager.validate(runId, base).state, 'VALIDATED');
+});
+
+test('managed intervention journal is idempotent and complete finish exports canonical events', t => {
+  const { manager, project, base } = fixture(t);
+  const { runId } = manager.start(startInput);
+  const event = { eventId: 'a'.repeat(64), category: 'ci-failure' };
+  const first = manager.intervention(runId, event);
+  assert.deepEqual(manager.intervention(runId, event), first);
+  assert.throws(() => manager.intervention(runId, { ...event, category: 'defect' }), /Conflicting/);
+  const resumed = new LifecycleManager(project);
+  resumed.finish(runId, { ...finishInput, details: { outcome: {
+    ...finishInput.details.outcome, interventionTracking: { coverage: 'complete', events: [] },
+  } } });
+  const result = read(project, archive('task-example', runId));
+  assert.equal(result.outcome.humanInterventions, 1);
+  assert.deepEqual(result.outcome.interventionTracking, { coverage: 'complete', events: [event] });
+  assert.throws(() => resumed.intervention(runId, event), /active task/);
+  const preview = resumed.preview(runId);
+  resumed.export(runId, preview.previewId);
+  assert.equal(resumed.validate(runId, base).validation.newReports, 1);
+});
+test('local journal without explicit complete coverage preserves null', t => {
+  const { manager, project, root, temp } = fixture(t, { shared: false });
+  const { runId } = manager.start(startInput);
+  const event = { eventId: 'b'.repeat(64), category: 'defect' };
+  const path = join(temp, 'event.json');
+  writeFileSync(path, json(event));
+  const result = JSON.parse(cmd(root, 'task', 'intervention', '--run-id=' + runId, '--event=' + path));
+  assert.deepEqual(result.events, [event]);
+  manager.finish(runId, finishInput);
+  const report = read(project, archive('task-example', runId));
+  assert.equal(report.outcome.humanInterventions, null);
+  assert.equal(report.outcome.interventionTracking.coverage, 'partial');
 });

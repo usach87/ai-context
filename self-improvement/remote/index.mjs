@@ -4,7 +4,7 @@ import { createRecord, digest, maxRecords, maxStoreBytes, json,
   validateRetrospectiveLinks } from '../storage/project-records.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
 import { localTree, treeHash } from '../feedback/code-evidence.mjs';
-import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { instructionHash } from '../monitoring/index.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { version } from '../version.mjs';
@@ -64,7 +64,7 @@ export function parseComment(event, repository, config) {
     throw Error('Remote report requires category, complexity and criteria');
   }
   const details = keys(request.details,['outcome','checks','findings','decisions','delegations'],'details');
-  const input = keys(details.outcome,['criteria','revisionCount','humanInterventions','unresolvedFindings'],'outcome');
+  const input = keys(details.outcome,['criteria','revisionCount','humanInterventions','unresolvedFindings','interventionTracking'],'outcome');
   if (!Array.isArray(input.criteria) || input.criteria.some(item => item?.source != null && item.source !== 'agent')) {
     throw Error('Remote request may only claim agent-reported criteria; CI/user/test evidence must be collected separately');
   }
