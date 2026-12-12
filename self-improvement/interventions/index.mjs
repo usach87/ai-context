@@ -9,7 +9,7 @@ function exact(value, keys) {
 }
 export function normalizeIntervention(event) {
   exact(event, ['eventId', 'category']);
-  if (!idPattern.test(event.eventId ?? '') || !categories.includes(event.category)) {
+  if (typeof event.eventId !== 'string' || !idPattern.test(event.eventId) || !categories.includes(event.category)) {
     throw Error('Invalid intervention event');
   }
   return { eventId: event.eventId, category: event.category };
@@ -58,6 +58,6 @@ export function trackingFor(report, feedback = []) {
 }
 export function interventionCount(report, feedback = []) {
   const tracked = trackingFor(report, feedback);
-  return tracked ? (tracked.coverage === 'complete' ? tracked.events.length : null) :
-    report.outcome.humanInterventions ?? null;
+  if (tracked?.coverage === 'complete') return tracked.events.length;
+  return report.outcome.humanInterventions ?? null;
 }

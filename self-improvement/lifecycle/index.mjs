@@ -41,7 +41,10 @@ export function runCli(project) {
       mode: options.mode, task: readJson(options.task) }); break;
     case 'finish': result = manager.finish(id, { summary: options.summary, details: readJson(options.details),
       status: options.status }); break;
-    case 'intervention': result = manager.intervention(id, readJson(options.event)); break;
+    case 'intervention': {
+      if (!options.event) { throw Error('Specify --event=/path/to/intervention.json'); }
+      result = manager.intervention(id, readJson(options.event)); break;
+    }
     case 'export': result = manager.export(id, options.preview); break;
     case 'validate': result = manager.validate(id, options.base); break;
     case 'abandon': result = manager.abandon(id, options.reason); break;

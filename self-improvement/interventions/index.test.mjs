@@ -26,7 +26,8 @@ const shared = (report, data) => {
 };
 const records = (...entries) => new Map(entries.map(({key,entry}) => [key,entry]));
 const wrap = report => createRecord('fixture','report',report);
-const policy = triggerPolicy({ selfImprovement: { triggers: { enabled: true, baseRef: 'refs/heads/main',
+const policy = triggerPolicy({ modules: { selfImprovement: true }, storage: { project: { enabled: true } },
+  selfImprovement: { triggers: { enabled: true, baseRef: 'refs/heads/main',
   taskVolume: { enabled: false }, qaFailures: { enabled: false }, humanInterventions: { minTasks: 1 } } } });
 const signal = r => r.signals.find(x => x.type === 'HUMAN_INTERVENTIONS');
 

@@ -40,7 +40,7 @@ command with an event JSON:
 The ID above is a fixture, not evidence. Use actual known events and their exact parent run.
 Preview/export the batch in an ordinary PR. For complete coverage supply the full set and
 status complete. Duplicate IDs in a run collapse; a conflicting category or incompatible complete
-claim is rejected. A known legacy count cannot be contradicted. No report is overwritten; unknown
+claim is rejected. A known legacy count cannot be contradicted or erased by partial historical observations. No report is overwritten; unknown
 history remains unknown. Remote historical import uses this local CLI path, not a new remote
 workflow. Only publish sanitized observations for which the agent has actual evidence.
 

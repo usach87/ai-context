@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { asStorage } from '../storage/index.mjs';
 import { cliTaskKey } from '../identity.mjs';
-import { normalizeTracking } from '../interventions/index.mjs';
+import { normalizeTracking, trackingFor } from '../interventions/index.mjs';
 
 import { positive, bounded, timestamp, object, identity, shaPattern } from './validation.mjs';
 import { fetchPr, githubEvents } from './github.mjs';
@@ -79,13 +79,14 @@ export function readFeedback(state) {
 
 // Accept only normalized payloads produced by manualEvent/githubEvents.
 export function appendFeedback(state, issue, runId, payloads) {
-  requireRun(state, issue, runId);
+  const report = requireRun(state, issue, runId);
   for (const payload of payloads) {
     if (payload.issue !== issue || payload.runId !== runId) { throw Error('Feedback identity mismatch'); }
   }
   const store = asStorage(state);
   return store.withLock('feedback.lock', () => {
     const current = readFeedback(state);
+    if (payloads.some(event => event.type === 'intervention')) { trackingFor(report, [...current, ...payloads]); }
     const bound = current.find(event => event.issue === issue && event.runId === runId && event.source === 'github');
     const next = payloads.find(event => event.source === 'github');
     if (bound && next && (bound.data.pr.number !== next.data.pr.number ||

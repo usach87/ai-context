@@ -129,3 +129,23 @@ test('CLI emits exact report envelope in the GitHub comment environment; other i
   writeFileSync(eventPath,JSON.stringify(f.event));
   assert.throws(()=>run({}),error=>error.stderr.includes('Invalid remote request JSON')&&!error.stderr.includes('secret'));
 });
+
+test('remote runner canonicalizes agent-reported intervention coverage, rejects contradictory counts and raw fields', t => {
+  const f = fixture(t);
+  const event = { eventId: 'a'.repeat(64), category: 'ci-failure' };
+  f.request.details.outcome.interventionTracking = { coverage: 'complete', events: [event, event] };
+  f.update();
+  const result = f.run();
+  const record = parseRecord('fixture',result.path.slice('.ai-context/'.length),result.content).record;
+  assert.equal(record.outcome.humanInterventions,1);
+  assert.deepEqual(record.outcome.interventionTracking,{coverage:'complete',events:[event]});
+  f.request.details.outcome.humanInterventions = 0;
+  f.update(); assert.throws(f.run,/count must match/);
+  delete f.request.details.outcome.humanInterventions;
+  f.request.details.outcome.interventionTracking = {coverage:'partial',events:[event]};
+  f.update();
+  const partial = f.run();
+  assert.equal(parseRecord('fixture',partial.path.slice('.ai-context/'.length),partial.content).record.outcome.humanInterventions,null);
+  f.request.details.outcome.interventionTracking.events[0] = {...event,message:'raw private message'};
+  f.update(); assert.throws(f.run,/Invalid intervention fields/);
+});
