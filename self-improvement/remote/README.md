@@ -120,3 +120,7 @@ v0.4.10. Legacy snapshot feedback is not proof of attempt completeness.
 Trigger readiness remains based only on merged evidence and is not an assurance of complete
 CI coverage. Review reported gaps and import recoverable evidence before confirming Learning
 Agent; the existing explicit confirmation and independent gates are unchanged.
+
+## Human Intervention Tracking (v0.4.12)
+
+See [the tracking contract](../interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.

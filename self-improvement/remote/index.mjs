@@ -64,7 +64,7 @@ export function parseComment(event, repository, config) {
     throw Error('Remote report requires category, complexity and criteria');
   }
   const details = keys(request.details,['outcome','checks','findings','decisions','delegations'],'details');
-  const input = keys(details.outcome,['criteria','revisionCount','humanInterventions','unresolvedFindings'],'outcome');
+  const input = keys(details.outcome,['criteria','revisionCount','humanInterventions','unresolvedFindings','interventionTracking'],'outcome');
   if (!Array.isArray(input.criteria) || input.criteria.some(item => item?.source != null && item.source !== 'agent')) {
     throw Error('Remote request may only claim agent-reported criteria; CI/user/test evidence must be collected separately');
   }

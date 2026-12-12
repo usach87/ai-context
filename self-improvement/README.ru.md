@@ -546,3 +546,7 @@ Controlled Evaluation по-прежнему требует реальных не
 ### CI Feedback Reconciliation (v0.4.11)
 
 Read-only проверка истории attempts, восстановление канонического Feedback и выявление пробелов относительно committed storage. Агент переносит отсутствующие записи в обычный PR. [Протокол](remote/README.ru.md).
+
+## Human Intervention Tracking (v0.4.12)
+
+[Контракт учёта вмешательств](interventions/README.ru.md): реальные корректирующие события, полнота, стабильные ID и историческая сверка без перезаписи отчётов.

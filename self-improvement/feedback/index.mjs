@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { asStorage } from '../storage/index.mjs';
 import { cliTaskKey } from '../identity.mjs';
+import { normalizeTracking } from '../interventions/index.mjs';
 
 import { positive, bounded, timestamp, object, identity, shaPattern } from './validation.mjs';
 import { fetchPr, githubEvents } from './github.mjs';
@@ -12,6 +13,7 @@ const manualStatuses = {
   'review-finding': ['reported', 'resolved', 'rejected'],
   regression: ['reported', 'confirmed', 'resolved'],
   correction: ['required', 'completed'],
+  intervention: ['complete', 'partial'],
 };
 
 export function requireRun(state, issue, runId) {
@@ -43,6 +45,14 @@ export function manualEvent(issue, runId, input) {
   }
   if (!['user', 'agent'].includes(source) || (type === 'user-feedback' && source !== 'user')) {
     throw Error('User acceptance requires explicit user feedback');
+  }
+  if (type === 'intervention') {
+    if (source !== 'agent' || Object.keys(input).some(key => !['type','source','status','observedAt','data'].includes(key))) {
+      throw Error('Interventions require sanitized agent-reported observations');
+    }
+    const data = normalizeTracking(input.data);
+    if (data.coverage !== status) { throw Error('Intervention coverage mismatch'); }
+    return eventFor(link, type, source, status, timestamp(input.observedAt), data);
   }
   const data = {
     note: bounded(input.note, 'sanitized feedback note'),

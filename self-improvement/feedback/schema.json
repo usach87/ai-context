@@ -514,6 +514,65 @@
           }
         }
       }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "intervention"
+        },
+        "source": {
+          "const": "agent"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "coverage",
+            "events"
+          ],
+          "properties": {
+            "coverage": {
+              "enum": [
+                "complete",
+                "partial"
+              ]
+            },
+            "events": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "eventId",
+                  "category"
+                ],
+                "properties": {
+                  "eventId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "category": {
+                    "enum": [
+                      "defect",
+                      "ci-failure",
+                      "requirement-violation",
+                      "incorrect-result",
+                      "other-correction"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

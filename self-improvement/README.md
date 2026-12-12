@@ -450,3 +450,7 @@ Optional read-only GitHub Actions consumer workflow captures exact CI attempts a
 ### CI Feedback reconciliation (v0.4.11)
 
 Read-only bounded CI attempt inventory and exact canonical backfill compare against committed storage, expose coverage gaps and allow agents to import missing events into ordinary PRs. [Protocol](remote/README.md#ci-feedback-reconciliation-and-historical-backfill-v0411).
+
+## Human Intervention Tracking (v0.4.12)
+
+See [the tracking contract](interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.

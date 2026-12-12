@@ -6,6 +6,7 @@ import { archivePattern, parseTaskKey } from '../identity.mjs';
 import { posix } from 'node:path';
 const { join } = posix;
 import { readFeedback } from '../feedback/index.mjs';
+import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
 export const hash = value => createHash('sha256')
   .update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
@@ -53,6 +54,7 @@ function readReports(state) {
 function compactFeedback(event) {
   const base = { ref: `feedback:${event.id}`, type: compact(event.type), source: compact(event.source),
     status: compact(event.status), observedAt: compact(event.observedAt), recordedAt: compact(event.recordedAt) };
+  if (event.type === 'intervention') { return { ...base, interventionTracking: event.data }; }
   if (event.source === 'github') {
     return { ...base, pr: { number: count(event.data?.pr?.number), headSha: compact(event.data?.pr?.headSha),
       ...(event.data?.pr?.reportChecksum ? { codeTreeHash: event.data.pr.codeTreeHash } : {}) },
@@ -71,6 +73,7 @@ function compactReport(report, digest, feedback) {
   const task = report.task;
   const outcome = report.outcome;
   const configuration = report.configuration;
+  const tracked = trackingFor(report, feedback);
   return {
     ref: runRef(report), issue: report.issue, runId: report.runId, reportSha256: digest, recordedAt: report.recordedAt,
     summary: compact(report.summary), executionStatus: compact(report.status),
@@ -85,7 +88,8 @@ function compactReport(report, digest, feedback) {
       id: compact(item.id), status: compact(item.status),
       source: compact(item.source), evidence: compact(item.evidence),
     })),
-    revisionCount: count(outcome.revisionCount), humanInterventions: count(outcome.humanInterventions),
+    revisionCount: count(outcome.revisionCount), humanInterventions: count(interventionCount(report, feedback)),
+    ...(tracked ? { interventionTracking: tracked } : {}),
     unresolvedFindings: count(outcome.unresolvedFindings), totalTokens: count(report.usage?.total_tokens),
     ...(report.telemetry ? { telemetry: report.telemetry } : {}),
     ...(report.codeEvidence ? { codeEvidence: report.codeEvidence } : {}),
@@ -148,6 +152,8 @@ export function buildSnapshot(state, limit = 20, shared = null) {
       tokens: numericStats(runs, 'totalTokens'),
       revisions: numericStats(runs, 'revisionCount'),
       humanInterventions: numericStats(runs, 'humanInterventions'),
+      ...(runs.some(run => run.interventionTracking) ? { distinctObservedInterventions: new Set(runs.flatMap(run =>
+        (run.interventionTracking?.events ?? []).map(event => eventKey(run.issue, event.eventId)))).size } : {}),
       unresolvedFindings: numericStats(runs, 'unresolvedFindings'),
       observedCiFailures: runs.filter(run => (runEvents.get(run.ref) ?? [])
         .some(event => event.type === 'ci' && event.status === 'failed')).length,
