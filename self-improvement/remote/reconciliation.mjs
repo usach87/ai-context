@@ -3,7 +3,6 @@ import { parseRecord, validateRetrospectiveLinks, json } from '../storage/projec
 import { readCommittedRecords } from '../triggers/base.mjs';
 
 const sha=/^[a-f0-9]{40}$/;
-const artifactName=/^ai-context-feedback-([1-9]\d*)-([1-9]\d*)$/;
 const maxAttempts=50, maxEnvelopeBytes=2*1024*1024;
 const keyOf=(id,attempt)=>id+':'+attempt;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
@@ -47,13 +46,14 @@ export function reconcileRecords(project,repository,records,options={},api=githu
   if (!positive(page)||page>1000||!positive(limit)||limit>50||
       (created&&!/^\d{4}-\d\d-\d\d\.\.\d{4}-\d\d-\d\d$/.test(created))) throw Error('Invalid reconciliation range');
   const {runs,total,more}=inventory(api,repository,config,{page,limit,created});
-  const merged=new Map([...records].filter(([,r])=>relevant(r)));
+  const merged=new Map([...records].filter(([,r])=>relevant(r)&&r.record.data.pr?.repository===repository&&r.record.data.ciRun.workflow===config.github.workflow));
   const byAttempt=new Map();
   for (const [key,entry] of merged) {
     const r=entry.record, k=keyOf(r.data.ciRun.id,r.data.ciRun.attempt);
     const list=byAttempt.get(k)??[];list.push(key);byAttempt.set(k,list);
   }
-  const artifacts=new Map(), observations=[], covered=new Set([...merged.values()].map(e=>parentKey(e.record)));
+  const artifacts=new Map(), observations=[], committedCovered=new Set([...merged.values()].map(e=>parentKey(e.record)));
+  const covered=new Set(committedCovered);
   const gaps=[];
   let scanned=0, deferredAttempts=0, bytes=0;
   for (const run of runs) {
@@ -80,10 +80,12 @@ export function reconcileRecords(project,repository,records,options={},api=githu
       catch {captureLookup='UNAVAILABLE';}
       const counts={imported:0,missing:0,waitingParent:0};
       for(const artifact of result.artifacts){
+        if (!artifact.path.startsWith('.ai-context/feedback/event-')) throw Error('Invalid reconciliation feedback path');
         const key=artifact.path.slice('.ai-context/'.length);
         const entry=parseRecord(config.projectId,key,artifact.content), r=entry.record;
         if(!relevant(entry)||entry.checksum!==artifact.checksum||r.data.ciRun.id!==run.id||
-           r.data.ciRun.attempt!==attempt||r.data.pr.headSha!==run.head_sha) throw Error('Invalid reconciliation feedback');
+           r.data.ciRun.attempt!==attempt||r.data.pr.headSha!==run.head_sha||r.data.pr.repository!==repository||
+           r.data.ciRun.workflow!==config.github.workflow||r.data.pr.number!==result.pr) throw Error('Invalid reconciliation feedback');
         const prior=records.get(key);
         if(prior){
           if(prior.checksum!==entry.checksum)throw Error('Immutable feedback conflict');
@@ -115,10 +117,12 @@ export function reconcileRecords(project,repository,records,options={},api=githu
   // A legacy aggregate CI observation does not establish exact attempt coverage.
   const withoutExactCI=reports.filter(([key])=>!covered.has(key)).map(([,entry])=>({issue:entry.record.issue,runId:entry.record.runId}));
   const unmerged=[...artifacts.values()].sort((a,b)=>a.path.localeCompare(b.path));
-  const status=unmerged.length?'IMPORT_REQUIRED':gaps.length||withoutExactCI.length||more||deferredAttempts?'INCOMPLETE':'CHECKED_WINDOW';
+  const pending=observations.some(item=>item.status==='PENDING_CI');
+  const status=unmerged.length?'IMPORT_REQUIRED':gaps.length||withoutExactCI.length||more||deferredAttempts||pending?'INCOMPLETE':'CHECKED_WINDOW';
   return {schemaVersion:1,repository,status,window:{page,limit,created:created||null,total,more,deferredAttempts,
     nextPage:more?page+1:null},scanned,observations,gaps,coverage:{boundReports:reports.length,
-      reportsWithoutExactCI:withoutExactCI.length,missingReports:withoutExactCI.slice(0,100),committedExactAttempts:byAttempt.size,
+      reportsWithoutExactCI:withoutExactCI.length,missingReports:withoutExactCI.slice(0,100),
+      reportsWithoutCommittedExactCI:reports.filter(([key])=>!committedCovered.has(key)).length,committedExactAttempts:byAttempt.size,
       missingArtifacts:unmerged.length},artifacts:unmerged};
 }
 export function reconcileMerged(project,repository,commit,options={},api=githubApi(repository)){

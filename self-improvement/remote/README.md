@@ -77,3 +77,46 @@ boundary. No automatic push, merge, model calls, policy changes or evidence-only
 PR exemption. Do not confuse runner capture with merged feedback coverage.
 Upgrade consumer package and workflow together before exporting the new optional
 CI attempt provenance; older validators do not understand that new field.
+
+## CI Feedback reconciliation and historical backfill (v0.4.11)
+
+Update the installed package and the reviewed ai-context-automation.yml template together.
+Every default-branch push and manual dispatch with empty run_id starts a read-only reconciliation
+job alongside the existing merged trigger check. It scans the configured CI workflow's PR runs
+(default 20, at most 50 per page; at most 50 attempts per execution), including every retained
+attempt, not just the latest result. Use manual dispatch page/limit and optional created
+(YYYY-MM-DD..YYYY-MM-DD) for older windows; use exact run_id/attempt replay for individual runs
+or a run with more attempts than the scan budget. A bounded window is never proof of global coverage.
+No schedule, write token, PR code execution, model calls or automatic import is added.
+
+PR discovery combines event associations, commit associations and branch-filtered open/closed PRs;
+membership of the exact historical commit (or exact PR head) must be verified, with an unambiguous
+same-repository/base/branch match. Branch names alone are not evidence. The report blob must
+be a new immutable report in that PR and match the original CI code tree. Missing or ambiguous
+association, expired run/job data or missing bound reports remain explicit gaps. A cancelled
+attempt is ignored; never attach a pre-report failure to different code or fabricate CI status.
+
+Inspect the successful trusted reconciliation run's artifact ai-context-reconciliation-RUN_ID-ATTEMPT
+or log lines AI_CONTEXT_RECONCILIATION (summary) and AI_CONTEXT_RECONCILED_FEEDBACK (one canonical
+record each). CAPTURED_NOT_IMPORTED identifies an unmerged record with an existing trusted
+collector artifact; RECOVERED_NOT_IMPORTED reconstructs the same evidence from GitHub Actions
+even if the artifact expired or the collector failed. Artifact metadata is only a discovery
+hint: canonical content is reconstructed from the authoritative run, jobs and report, not
+downloaded from untrusted artifacts. IMPORTED means identical canonical bytes are already merged.
+WAITING_FOR_PARENT means the report is not yet merged; use the normal same-PR collection protocol.
+UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS and PENDING_CI are not green results.
+The summary also lists reports without any exact CI attempt, even if they have legacy feedback.
+
+At task start, root checks the latest trusted reconciliation result and previous unimported
+collector envelopes. Import safe canonical paths/content with matching parent checksum and current
+PR head into the ordinary PR's evidence commit. Skip identical files already in the current
+branch, stop on conflicts; never add a separate feedback-only PR. If a red CI happens during
+the task, preserve its event in that same PR, independently of this merged-history scan.
+Do not add another commit solely for the final green CI. Subsequent reconciliation will find it.
+Reconciliation compares against committed base only; evidence in an open PR remains unmerged
+until reviewed merge. The same run ID/attempt/report produces exactly the same event bytes as
+v0.4.10. Legacy snapshot feedback is not proof of attempt completeness.
+
+Trigger readiness remains based only on merged evidence and is not an assurance of complete
+CI coverage. Review reported gaps and import recoverable evidence before confirming Learning
+Agent; the existing explicit confirmation and independent gates are unchanged.

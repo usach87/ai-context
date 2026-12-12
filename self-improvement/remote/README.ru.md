@@ -104,3 +104,44 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 Никаких автоматических push, merge, вызовов LLM, изменения политики или исключения
 для feedback-only PR. Обновите пакет потребителя и workflow вместе до экспорта
 нового поля provenance CI attempt: старые валидаторы его не понимают.
+
+## Feedback Reconciliation и Historical Backfill (v0.4.11)
+
+Обновите установленный пакет и шаблон ai-context-automation.yml вместе. После push в
+default branch и ручного запуска с пустым run_id отдельный read-only job reconciliation
+проверяет историю настроенного CI: по умолчанию 20 runs, до 50 на страницу и до 50 attempts
+за запуск. Перебираются все сохранённые attempts, а не только последний результат.
+Для старых периодов задайте page/limit и необязательный created (YYYY-MM-DD..YYYY-MM-DD);
+для отдельного запуска или попыток сверх лимита используйте точные run_id/attempt.
+Ограниченное окно не доказывает полноту всей истории. Нет новых расписаний, прав записи,
+исполнения PR-кода, LLM и автоматического импорта.
+
+Связь с PR ищется по event, commit association и списку открытых/закрытых PR ветки.
+Обязательно подтверждается точный исторический SHA в PR или его head, уникальный
+same-repo/base/branch и неизменяемый новый отчёт с соответствующим деревом кода.
+Имя ветки само по себе не доказательство. Неоднозначные связи, недоступные runs/jobs,
+отсутствие привязанного отчёта — явные пробелы. Отменённые attempts не считаются QA failures;
+провал на другом дереве нельзя приписать позднему отчёту.
+
+Из успешного доверенного run получите artifact ai-context-reconciliation-RUN_ID-ATTEMPT
+или строки AI_CONTEXT_RECONCILIATION (сводка) и AI_CONTEXT_RECONCILED_FEEDBACK (каждая запись).
+CAPTURED_NOT_IMPORTED — существующий доверенный collector artifact без записи в main.
+RECOVERED_NOT_IMPORTED — данные восстановлены по GitHub Actions, даже если артефакт истёк
+или Collector упал. Метаданные artifact лишь подсказка; canonical content формируется заново
+из CI run, jobs и отчёта, а не из недоверенного архива. IMPORTED — идентичная запись уже в main.
+WAITING_FOR_PARENT — отчёт ещё не слит; используйте обычный same-PR протокол.
+UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS, PENDING_CI — не успешная проверка.
+Сводка показывает также отчёты без точного CI attempt, даже при наличии legacy feedback.
+
+В начале задачи root читает последний доверенный reconciliation result и неперенесённые
+collector envelopes. Проверяет provenance, родительский checksum и актуальный head, добавляет
+безопасные canonical path/content в evidence commit обычного PR. Совпадающие файлы пропускает,
+при конфликте останавливается; отдельный feedback-only PR не создаёт. При падении CI
+в текущей задаче сохраняет Feedback в том же PR, независимо от merged-history scan.
+Не создаёт новый коммит только ради финального зелёного CI — его найдёт следующий reconciliation.
+Данные открытого PR не считаются слитыми. Повторный сбор того же run/attempt/report сохраняет
+идентичные bytes v0.4.10. Legacy snapshot не подтверждает полноту попыток.
+
+READY по-прежнему считается только по merged evidence и не гарантирует полноту CI Feedback.
+Перед подтверждением Learning Agent проверьте пробелы и импортируйте доступные наблюдения.
+Явное согласие владельца и независимые проверки не изменяются.
