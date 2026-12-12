@@ -40,6 +40,8 @@ function fixture({number=10,attempt=1,conclusion='failure',jobNames=['code','bro
     ['actions/runs/'+number+'/attempts/'+attempt,run],
     ['commits/'+head+'/pulls?per_page=100&page=1',[{number:7}]],
     ['pulls/7',{number:7,base:{ref:'main',repo:{full_name:repository}},head:{ref:'fix/browser',sha:newer,repo:{full_name:repository}}}],
+    ['pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[{number:7}]],
+    ['pulls/7/commits?per_page=100&page=1',[{sha:head}]],
     ['pulls/7/files?per_page=100&page=1',[{filename:path,status:'added',sha:blob.sha}]],
     ['git/commits/'+head,{sha:head,tree:{sha:treeSha}}],
     ['git/trees/'+treeSha+'?recursive=1',{sha:treeSha,truncated:false,tree:reportPresent?[...substantive,blob]:substantive}],
@@ -92,6 +94,7 @@ test('reject wrong job head, foreign repo, wrong workflow and corrupted report b
 });
 test('missing or ambiguous same-repository PR fails closed; old report blob must still be immutable',()=>{
   const missing=fixture();missing.responses.set('commits/'+head+'/pulls?per_page=100&page=1',[]);
+  missing.responses.set('pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[]);
   assert.throws(missing.collect,/no unique/);
   const changed=fixture();changed.responses.get('pulls/7/files?per_page=100&page=1')[0].sha='f'.repeat(40);
   assert.equal(changed.collect().status,'NO_BOUND_REPORT');
@@ -110,4 +113,23 @@ test('READY notification is stable, does not trust a PR artifact, and never invo
   assert.equal(notification({status:'NOT_READY'},()=>{throw Error('must not fetch')},repository,'main',100).notification,'NONE');
   artifacts.artifacts[0].expired=true;
   assert.equal(notification(result,api,repository,'main',100).notification,'NEW');
+});
+
+test('closed or merged PR is discovered by branch fallback but verified by historical commit',()=>{
+  const f=fixture();
+  f.responses.set('commits/'+head+'/pulls?per_page=100&page=1',[]);
+  f.responses.get('pulls/7').state='closed';
+  f.responses.get('pulls/7').merged=true;
+  assert.equal(f.collect().pr,7);
+  f.responses.set('pulls/7/commits?per_page=100&page=1',[{sha:newer}]);
+  assert.throws(f.collect,/no unique/);
+});
+test('reused branch with another PR cannot steal historical feedback',()=>{
+  const f=fixture();
+  f.responses.set('pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[{number:7},{number:8}]);
+  f.responses.set('pulls/8',{...f.responses.get('pulls/7'),number:8});
+  f.responses.set('pulls/8/commits?per_page=100&page=1',[{sha:newer}]);
+  assert.equal(f.collect().pr,7);
+  f.responses.set('pulls/8/commits?per_page=100&page=1',[{sha:head}]);
+  assert.throws(f.collect,/no unique/);
 });

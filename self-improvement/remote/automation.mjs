@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { check } from '../triggers/engine.mjs';
 import { collectCiAttempt, githubApi } from './ci-feedback.mjs';
+import { reconcileMerged } from './reconciliation.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 export function notification(result, api, repository, branch, currentRun) {
@@ -45,6 +46,13 @@ export function runAutomation(project, action, env=process.env) {
     if (!run) throw Error('Expected completed workflow_run or trusted manual replay');
     result = collectCiAttempt(project,repository,run.id,run.run_attempt,api);
     if (env.GITHUB_EVENT_NAME==='workflow_run' && result.head && result.head!==run.head_sha) throw Error('Event head mismatch');
+  } else if (action==='reconcile') {
+    if (!(dispatch || (env.GITHUB_EVENT_NAME==='push' && env.GITHUB_REF==='refs/heads/'+branch && event.after===env.GITHUB_SHA))) {
+      throw Error('Reconciliation requires default-branch push or manual dispatch');
+    }
+    result=reconcileMerged(project,repository,env.GITHUB_SHA,{
+      page:Number(event.inputs?.page||1),limit:Number(event.inputs?.limit||20),created:event.inputs?.created||''
+    },api);
   } else if (action==='trigger') {
     if (!(dispatch || (env.GITHUB_EVENT_NAME==='push' && env.GITHUB_REF==='refs/heads/'+branch && event.after===env.GITHUB_SHA))) {
       throw Error('Trigger check requires default-branch push or manual dispatch');

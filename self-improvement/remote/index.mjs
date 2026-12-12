@@ -143,7 +143,7 @@ export function githubReport(project,event,repository,execute=execFileSync) {
 }
 
 export async function runCli(project) {
-  if (process.argv.length===3 && ['feedback','trigger'].includes(process.argv[2])) {
+  if (process.argv.length===3 && ['feedback','trigger','reconcile'].includes(process.argv[2])) {
     const { runAutomation } = await import('./automation.mjs');
     return runAutomation(project,process.argv[2]);
   }

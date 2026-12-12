@@ -11,13 +11,27 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Optional CI run ID to replay; empty means check triggers"
+        description: "Optional exact CI run ID; empty means reconcile and check triggers"
         required: false
         type: string
       attempt:
         description: "Exact historical CI run attempt"
         default: "1"
         required: true
+        type: string
+      page:
+        description: "Historical CI inventory page"
+        default: "1"
+        required: false
+        type: string
+      limit:
+        description: "CI runs per page (1-50)"
+        default: "20"
+        required: false
+        type: string
+      created:
+        description: "Optional date range YYYY-MM-DD..YYYY-MM-DD"
+        required: false
         type: string
 permissions:
   contents: read
@@ -117,3 +131,46 @@ jobs:
           path: ${{ runner.temp }}/ai-context-trigger.json
           if-no-files-found: error
           retention-days: 90
+  reconcile:
+    if: >-
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_id == '')) &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ai-context-reconciliation-default
+      cancel-in-progress: false
+    steps:
+      - name: Checkout merged evidence
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install only reviewed ai-context from trusted lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec="$(node -e 'const p=require("./package-lock.json").packages["node_modules/ai-context"]; if (!p || !/^git\+https:\/\/github\.com\/usach87\/ai-context\.git#[a-f0-9]{40}$/.test(p.resolved)) process.exit(1); process.stdout.write(p.resolved)')"
+          mkdir -p "$RUNNER_TEMP/ai-context-automation"
+          cd "$RUNNER_TEMP/ai-context-automation"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact "$spec"
+      - name: Reconcile exact CI history with merged storage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/ai-context-automation/node_modules/ai-context/bin/ai-context.mjs" remote reconcile > "$RUNNER_TEMP/ai-context-reconciliation.json"
+          # Keep each canonical record on a separate line for API-only agents.
+          node -e 'const fs=require("node:fs"), r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/ai-context-reconciliation.json")); const {artifacts,...summary}=r; console.log("AI_CONTEXT_RECONCILIATION "+JSON.stringify(summary)); for(const a of artifacts) console.log("AI_CONTEXT_RECONCILED_FEEDBACK "+JSON.stringify(a)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## CI feedback reconciliation: "+r.status+"\n"+JSON.stringify(r.coverage||{})+"\nMissing observations: "+(r.gaps||[]).length+"\nImport verified records into the next ordinary PR. See artifact for scope and pagination.\n"); if(r.status==="IMPORT_REQUIRED"||r.status==="INCOMPLETE") console.log("::warning title=AI Context feedback coverage::Review reconciliation gaps and pending imports");'
+      - name: Publish reconciliation envelope
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-context-reconciliation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ai-context-reconciliation.json
+          if-no-files-found: error
+          retention-days: 30

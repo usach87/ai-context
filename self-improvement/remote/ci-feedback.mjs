@@ -50,18 +50,31 @@ function readReport(api, config, file) {
   if (entry.kind!=='report') throw Error('Expected Task Report');
   return entry;
 }
-function findPr(api, run, repository, branch) {
-  // GitHub commonly returns an empty workflow_run.pull_requests list, including for old heads.
-  // The commit association is independent of the current PR head.
-  const associations = Array.isArray(run.pull_requests) && run.pull_requests.length ?
-    run.pull_requests : listPages(api,'commits/'+run.head_sha+'/pulls');
-  const numbers = [...new Set(associations.map(item=>item.number))];
-  if (numbers.some(number=>!positive(number)) || numbers.length>100) throw Error('Invalid PR association');
-  const matches = numbers.map(number=>api('pulls/'+number)).filter(pr=>
-    numbers.includes(pr.number) && pr.base?.repo?.full_name===repository && pr.base.ref===branch &&
-    pr.head?.repo?.full_name===repository && pr.head.ref===run.head_branch);
+export function findPr(api, run, repository, branch) {
+  // Branch names are discovery hints, not identity. GitHub may omit PR associations
+  // immediately after merge or return a PR associated with another branch.
+  const numbers = new Set();
+  const add = rows => {
+    if (!Array.isArray(rows) || rows.some(item=>!positive(item.number))) throw Error('Invalid PR association');
+    for (const item of rows) numbers.add(item.number);
+    if (numbers.size>100) throw Error('Too many PR associations');
+  };
+  add(run.pull_requests ?? []);
+  add(listPages(api,'commits/'+run.head_sha+'/pulls'));
+  const scope = 'pulls?state=all&head='+encodeURIComponent(repository.split('/')[0]+':'+run.head_branch)+
+    '&base='+encodeURIComponent(branch);
+  // Search closed as well as open PRs, even if the source ref was deleted.
+  add(listPages(api,scope));
+  const matches = [];
+  for (const number of numbers) {
+    const pr=api('pulls/'+number);
+    if (pr.number!==number || pr.base?.repo?.full_name!==repository || pr.base.ref!==branch ||
+        pr.head?.repo?.full_name!==repository || pr.head.ref!==run.head_branch) continue;
+    if (pr.head.sha===run.head_sha ||
+        listPages(api,'pulls/'+number+'/commits').some(commit=>commit.sha===run.head_sha)) matches.push(number);
+  }
   if (matches.length!==1) throw Error('CI head has no unique same-repository PR association');
-  return matches[0].number;
+  return matches[0];
 }
 function normalizedJobs(jobs, run, required) {
   if (!Array.isArray(required) || !required.length || required.length>50 || new Set(required).size!==required.length) {
