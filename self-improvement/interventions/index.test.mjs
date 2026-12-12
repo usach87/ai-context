@@ -94,3 +94,16 @@ test('late unreviewed intervention is eligible; a reviewed event is not counted 
   assert.equal(signal(assess(all,policy)).actual,1);
   assert.equal(assess(all,policy).coverage.distinctUnreviewedInterventionEvents,1);
 });
+
+test('bounded learning snapshot does not claim complete coverage from omitted feedback', () => {
+  const a=wrap(make(1));
+  const late=shared(a.entry.record,track('complete',event('a')));
+  const unrelated=Array.from({length:12},(_,i)=>({id:String(i+1).padStart(64,'0'),issue:a.entry.record.issue,
+    runId:a.entry.record.runId,type:'correction',source:'agent',status:'required',observedAt:null,recordedAt:time,
+    data:{note:'Fixture observation',reference:'fixture'}}));
+  const snapshot=buildSnapshot(null,20,{reports:[{report:a.entry.record,digest:a.entry.checksum}],
+    feedback:[late.entry.record,...unrelated],legacy:0});
+  assert.equal(snapshot.coverage.omittedFeedback,1);
+  assert.equal(snapshot.metrics.humanInterventions.unknown,1);
+  assert.equal(snapshot.metrics.distinctObservedInterventions,undefined);
+});

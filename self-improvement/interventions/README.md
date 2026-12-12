@@ -50,6 +50,6 @@ HUMAN_INTERVENTIONS remains a distinct-task trigger. Partial positive observatio
 evidence; they do not prove a total. A previously reviewed structured event does not trigger again
 when the same task is revised. UNKNOWN_INTERVENTIONS counts fresh runs lacking a complete known
 count; knownInterventions, partialInterventionRuns and distinctUnreviewedInterventionEvents expose
-coverage. Learning snapshots include categories, coverage and distinct observed event count.
+coverage. Learning snapshots include categories, coverage and distinct observed event count only for included evidence. Late feedback omitted by the snapshot budget does not establish completeness. An event after a run ended belongs to the subsequent corrective run, not the earlier complete observation.
 Legacy sums are per-run, not a count of unique human actions; do not combine them with event counts.
 No telemetry adapter, automatic LLM calls, background service or change to approval/evaluation gates.

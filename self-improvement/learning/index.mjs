@@ -73,7 +73,9 @@ function compactReport(report, digest, feedback) {
   const task = report.task;
   const outcome = report.outcome;
   const configuration = report.configuration;
-  const tracked = trackingFor(report, feedback);
+  // Derive intervention metrics only from evidence included in this bounded snapshot.
+  const selectedFeedback = feedback.slice(0, 12);
+  const tracked = trackingFor(report, selectedFeedback);
   return {
     ref: runRef(report), issue: report.issue, runId: report.runId, reportSha256: digest, recordedAt: report.recordedAt,
     summary: compact(report.summary), executionStatus: compact(report.status),
@@ -88,7 +90,7 @@ function compactReport(report, digest, feedback) {
       id: compact(item.id), status: compact(item.status),
       source: compact(item.source), evidence: compact(item.evidence),
     })),
-    revisionCount: count(outcome.revisionCount), humanInterventions: count(interventionCount(report, feedback)),
+    revisionCount: count(outcome.revisionCount), humanInterventions: count(interventionCount(report, selectedFeedback)),
     ...(tracked ? { interventionTracking: tracked } : {}),
     unresolvedFindings: count(outcome.unresolvedFindings), totalTokens: count(report.usage?.total_tokens),
     ...(report.telemetry ? { telemetry: report.telemetry } : {}),

@@ -195,3 +195,33 @@ test('batch tampering and mismatched feedback parent reject without writes', t =
   assert.throws(() => f.storage.write([createRecord('fixture', 'feedback', changed)]), /binding/);
   assert.equal(f.storage.validate().counts.feedback, 0);
 });
+
+test('historical interventions import through the shared CLI without rewriting a merged report', t => {
+  const f = fixture(t);
+  merge(f);
+  const old = readFileSync(join(f.root,'.ai-context',f.key),'utf8');
+  assert.equal(check(f.project).coverage.unknownInterventions,1);
+  const input = {type:'intervention',source:'agent',status:'complete',
+    data:{coverage:'complete',events:[{eventId:'a'.repeat(64),category:'ci-failure'}]}};
+  const path = join(f.temp,'intervention.json');
+  writeFileSync(path,json(input));
+  const result = cmd(f.root,'feedback','record-shared','--task-id=example','--run-id='+f.runId,'--event='+path);
+  assert.equal(result.count,1);
+  assert.equal(cmd(f.root,'feedback','preview','--batch='+result.batchId).count,1);
+  assert.equal(cmd(f.root,'feedback','export','--batch='+result.batchId).written.length,1);
+  assert.equal(cmd(f.root,'feedback','export','--batch='+result.batchId).written.length,0);
+  assert.equal(cmd(f.root,'feedback','record-shared','--task-id=example','--run-id='+f.runId,'--event='+path).count,0);
+  assert.equal(readFileSync(join(f.root,'.ai-context',f.key),'utf8'),old);
+  assert.equal(check(f.project).coverage.unknownInterventions,1,'unmerged observations do not affect trigger');
+  commit(f.root,'Historical intervention evidence');
+  const next=check(f.project);
+  assert.equal(next.coverage.unknownInterventions,0);
+  assert.equal(next.coverage.knownInterventions,1);
+  assert.equal(next.coverage.distinctUnreviewedInterventionEvents,1);
+  assert.equal(next.signals.find(x=>x.type==='HUMAN_INTERVENTIONS').actual,1);
+  assert.equal(f.storage.validate().counts.feedback,1);
+  const conflicting=recordShared(f.project,'task-example',f.runId,{...input,status:'partial',
+    data:{coverage:'partial',events:[{eventId:'b'.repeat(64),category:'defect'}]}});
+  assert.throws(()=>exportBatch(f.project,conflicting.batchId),/Conflicting complete/);
+  assert.equal(f.storage.validate().counts.feedback,1);
+});
