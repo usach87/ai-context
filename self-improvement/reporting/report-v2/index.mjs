@@ -2,10 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { asStorage } from '../storage/index.mjs';
-import { taskKey } from '../identity.mjs';
-import { version } from '../version.mjs';
-import { normalizeTracking } from '../interventions/index.mjs';
+import { asStorage } from '../../storage/index.mjs';
+import { taskKey } from '../../identity.mjs';
+import { version } from '../../version.mjs';
+import { normalizeTracking } from '../../interventions/index.mjs';
 
 const criterionStatuses = ['passed', 'failed', 'not-run', 'unknown'];
 const evidenceSources = ['agent', 'test', 'ci', 'user'];
@@ -107,7 +107,7 @@ export function captureConfiguration(cwd = process.cwd()) {
 }
 
 // Legacy API: model extraction belongs to the interactive trace adapter.
-export { modelFromRecords } from '../telemetry/codex.mjs';
+export { modelFromRecords } from '../../telemetry/codex.mjs';
 
 export function runIdFor(marker) {
   // Legacy active markers have no UUID. A stable identity enables safe recovery.

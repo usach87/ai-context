@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { captureConfiguration, modelFromRecords, normalizeTask, normalizeOutcome } from './report-v2.mjs';
+import { captureConfiguration, modelFromRecords, normalizeTask, normalizeOutcome } from './index.mjs';
 
 test('captures commit and instruction content at start, including uncommitted changes', () => {
   const state = mkdtempSync(join(tmpdir(), 'example-config-'));

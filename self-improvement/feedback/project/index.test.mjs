@@ -5,17 +5,17 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openProject } from '../config.mjs';
-import { LifecycleManager } from '../lifecycle/manager.mjs';
-import { ProjectStorage } from '../storage/project-storage.mjs';
-import { createRecord, json } from '../storage/project-records.mjs';
-import { check } from '../triggers/engine.mjs';
-import { localTree, treeHash, captureCodeEvidence } from './code-evidence.mjs';
-import { collectPr, pending, previewBatch, exportBatch, recordShared, syncPending } from './project.mjs';
+import { openProject } from '../../config.mjs';
+import { LifecycleManager } from '../../lifecycle/manager/index.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { createRecord, json } from '../../storage/project-records.mjs';
+import { check } from '../../triggers/engine/index.mjs';
+import { localTree, treeHash, captureCodeEvidence } from '../code-evidence.mjs';
+import { collectPr, pending, previewBatch, exportBatch, recordShared, syncPending } from './index.mjs';
 
 const repo = 'fixture/project';
 const prNumber = 42;
-const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const commit = (root, message) => { git(root, 'add', '.'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD'); };

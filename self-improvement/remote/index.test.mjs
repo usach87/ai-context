@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openProject } from '../config.mjs';
 import { ProjectStorage } from '../storage/project-storage.mjs';
 import { parseRecord } from '../storage/project-records.mjs';
-import { check } from '../triggers/engine.mjs';
+import { check } from '../triggers/engine/index.mjs';
 import { githubReport } from './index.mjs';
 
 function fixture(t) {

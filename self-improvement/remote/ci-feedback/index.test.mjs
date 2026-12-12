@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blobSha, treeHash } from '../feedback/code-evidence.mjs';
-import { createRecord, digest, parseRecord, validateRetrospectiveLinks } from '../storage/project-records.mjs';
-import { assess } from '../triggers/engine.mjs';
-import { triggerPolicy } from '../triggers/policy.mjs';
-import { collectCiAttempt } from './ci-feedback.mjs';
-import { notification } from './automation.mjs';
-import { reconcileRecords } from './reconciliation.mjs';
+import { blobSha, treeHash } from '../../feedback/code-evidence.mjs';
+import { createRecord, digest, parseRecord, validateRetrospectiveLinks } from '../../storage/project-records.mjs';
+import { assess } from '../../triggers/engine/index.mjs';
+import { triggerPolicy } from '../../triggers/policy.mjs';
+import { collectCiAttempt } from './index.mjs';
+import { notification } from '../automation.mjs';
+import { reconcileRecords } from '../reconciliation.mjs';
 
 const repository='fixture/project', head='1'.repeat(40), newer='2'.repeat(40), code='3'.repeat(40),
   treeSha='4'.repeat(40), base='5'.repeat(40), now='2026-01-01T10:00:00.000Z';

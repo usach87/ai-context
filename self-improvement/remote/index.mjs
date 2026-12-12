@@ -4,7 +4,7 @@ import { createRecord, digest, maxRecords, maxStoreBytes, json,
   validateRetrospectiveLinks } from '../storage/project-records.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
 import { localTree, treeHash } from '../feedback/code-evidence.mjs';
-import { normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { instructionHash } from '../monitoring/index.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { version } from '../version.mjs';

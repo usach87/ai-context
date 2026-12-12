@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
 import { recordUsage, taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions,
   sanitizeTokenEvent, usageByRole } from '../telemetry/index.mjs';
-import { resolveReportMode, sessionForMode, openTelemetryAdapter } from '../telemetry/provider.mjs';
+import { resolveReportMode, sessionForMode, openTelemetryAdapter } from '../telemetry/provider/index.mjs';
 import { archiveRun, captureConfiguration, newRunId, normalizeOutcome,
-  normalizeTask, preserveLatest, readArchivedRun, runIdFor } from './report-v2.mjs';
+  normalizeTask, preserveLatest, readArchivedRun, runIdFor } from './report-v2/index.mjs';
 
 export { taskEvents, sumUsage, readSessionRecords, sessionEvents, toolActions };
 import { asStorage } from '../storage/index.mjs';

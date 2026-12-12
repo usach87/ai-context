@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readCommittedRecords } from '../triggers/base.mjs';
-import { assess, selectedEvidence } from '../triggers/engine.mjs';
+import { assess, selectedEvidence } from '../triggers/engine/index.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { hash, buildSnapshot, readSnapshot, normalizeProposal, writeImmutable } from './index.mjs';

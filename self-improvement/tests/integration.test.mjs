@@ -32,15 +32,15 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.ru.md'));
   for (const path of ['self-improvement/remote/index.mjs','self-improvement/remote/README.md',
     'self-improvement/remote/README.ru.md','examples/project-storage/ai-context-report.yml',
-    'self-improvement/telemetry/provider.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
+    'self-improvement/telemetry/provider/index.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
     'self-improvement/skills/task-reporting/SKILL.md', 'self-improvement/storage/README.ru.md',
-    'self-improvement/lifecycle/manager.mjs', 'self-improvement/lifecycle/index.mjs', 'self-improvement/lifecycle/README.ru.md',
-    'self-improvement/triggers/engine.mjs', 'self-improvement/triggers/base.mjs', 'self-improvement/triggers/policy.mjs',
+    'self-improvement/lifecycle/manager/index.mjs', 'self-improvement/lifecycle/index.mjs', 'self-improvement/lifecycle/README.ru.md',
+    'self-improvement/triggers/engine/index.mjs', 'self-improvement/triggers/base.mjs', 'self-improvement/triggers/policy.mjs',
     'self-improvement/triggers/index.mjs', 'self-improvement/triggers/README.ru.md',
-    'self-improvement/feedback/project.mjs', 'self-improvement/feedback/code-evidence.mjs',
+    'self-improvement/feedback/project/index.mjs', 'self-improvement/feedback/code-evidence.mjs',
     'self-improvement/feedback/README.md', 'self-improvement/feedback/README.ru.md',
     'self-improvement/activation/candidate.mjs', 'self-improvement/activation/README.md',
     'self-improvement/activation/README.ru.md', 'self-improvement/evaluation/integrity.mjs',

@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { captureCodeEvidence } from '../feedback/code-evidence.mjs';
-import { taskKey } from '../identity.mjs';
-import { version } from '../version.mjs';
-import { mergeEvents, normalizeIntervention, normalizeTracking } from '../interventions/index.mjs';
-import { isReportMode, resolveReportMode, sessionForMode } from '../telemetry/provider.mjs';
-import { normalizeTask, normalizeOutcome, readArchivedRun } from '../reporting/report-v2.mjs';
-import { executeReport, completePreparedRun, validateDetails } from '../reporting/index.mjs';
-import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
+import { captureCodeEvidence } from '../../feedback/code-evidence.mjs';
+import { taskKey } from '../../identity.mjs';
+import { version } from '../../version.mjs';
+import { mergeEvents, normalizeIntervention, normalizeTracking } from '../../interventions/index.mjs';
+import { isReportMode, resolveReportMode, sessionForMode } from '../../telemetry/provider/index.mjs';
+import { normalizeTask, normalizeOutcome, readArchivedRun } from '../../reporting/report-v2/index.mjs';
+import { executeReport, completePreparedRun, validateDetails } from '../../reporting/index.mjs';
+import { ProjectStorage, prepareExport } from '../../storage/project-storage.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;

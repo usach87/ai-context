@@ -127,7 +127,7 @@ export async function runCli(project) {
         if (!match || !allowed[action].includes(match[1]) || seen.has(match[1])) { throw Error('Invalid feedback option'); }
         seen.add(match[1]);
       }
-      const shared = await import('./project.mjs');
+      const shared = await import('./project/index.mjs');
       const limit = option('limit') === undefined ? undefined : Number(option('limit'));
       let result;
       if (action === 'pending') { result = shared.pending(project, limit); }

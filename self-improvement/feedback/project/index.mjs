@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { ProjectStorage } from '../storage/project-storage.mjs';
-import { createRecord, json, parseRecord } from '../storage/project-records.mjs';
-import { fetchPr, githubEvents } from './github.mjs';
-import { manualEvent } from './index.mjs';
-import { positive, shaPattern } from './validation.mjs';
-import { treeHash, blobSha, hashText } from './code-evidence.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { createRecord, json, parseRecord } from '../../storage/project-records.mjs';
+import { fetchPr, githubEvents } from '../github.mjs';
+import { manualEvent } from '../index.mjs';
+import { positive, shaPattern } from '../validation.mjs';
+import { treeHash, blobSha, hashText } from '../code-evidence.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;

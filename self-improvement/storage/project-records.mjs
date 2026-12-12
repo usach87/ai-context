@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { taskKey } from '../identity.mjs';
-import { normalizeOutcome, normalizeTask } from '../reporting/report-v2.mjs';
+import { normalizeOutcome, normalizeTask } from '../reporting/report-v2/index.mjs';
 import { normalizeTracking, trackingFor, eventKey } from '../interventions/index.mjs';
 
 export const maxArtifactBytes = 64 * 1024;

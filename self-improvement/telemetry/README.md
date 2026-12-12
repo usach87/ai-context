@@ -28,14 +28,14 @@ accept manual reports as a substitute.
 
 ## Adapter boundary
 
-`provider.mjs` owns the built-in registry and selection. `codex.mjs` owns Codex-specific
+`provider/index.mjs` owns the built-in registry and selection. `codex.mjs` owns Codex-specific
 session discovery, UUID validation, configuration and trace reading. Other agents may
 require their own adapter for automatic telemetry; ordinary reporting needs none.
 
 To add a built-in adapter, implement `sessionId(env)` (identity or null),
 `validSessionId(id)` (boolean), and `open(root, config, sessionId)` (reader exposing
 `readRoot`, `collect`, `prefix`, `actions`, `model` with the existing normalized shapes).
-Register it under a stable mode name in `provider.mjs`, include it in the package,
+Register it under a stable mode name in `provider/index.mjs`, include it in the package,
 and test identity, missing traces, integrity and compatibility before enabling it.
 The existing Codex adapter supplies bounded root/child collection, trace prefix integrity,
 model extraction and tool action metadata. Normalized token event helpers and the legacy public

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeTracking, trackingFor, interventionCount } from './index.mjs';
-import { normalizeOutcome } from '../reporting/report-v2.mjs';
+import { normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { manualEvent } from '../feedback/index.mjs';
 import { createRecord, parseRecord, validateRetrospectiveLinks, digest } from '../storage/project-records.mjs';
-import { assess } from '../triggers/engine.mjs';
+import { assess } from '../triggers/engine/index.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { buildSnapshot } from '../learning/index.mjs';
 

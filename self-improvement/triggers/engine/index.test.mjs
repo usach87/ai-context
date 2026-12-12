@@ -5,15 +5,15 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openProject, validateConfig } from '../config.mjs';
-import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
-import { createRecord, json, digest } from '../storage/project-records.mjs';
-import { normalizeOutcome } from '../reporting/report-v2.mjs';
-import { saveProposal, readSnapshot } from '../learning/index.mjs';
-import { check, history, prepareRetrospective, recordRetrospective } from './engine.mjs';
-import { triggerPolicy } from './policy.mjs';
+import { openProject, validateConfig } from '../../config.mjs';
+import { ProjectStorage, prepareExport } from '../../storage/project-storage.mjs';
+import { createRecord, json, digest } from '../../storage/project-records.mjs';
+import { normalizeOutcome } from '../../reporting/report-v2/index.mjs';
+import { saveProposal, readSnapshot } from '../../learning/index.mjs';
+import { check, history, prepareRetrospective, recordRetrospective } from './index.mjs';
+import { triggerPolicy } from '../policy.mjs';
 
-const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const cmd = (root, ...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { cwd: root,

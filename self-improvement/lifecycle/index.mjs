@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { cliTaskKey } from '../identity.mjs';
-import { LifecycleManager } from './manager.mjs';
+import { LifecycleManager } from './manager/index.mjs';
 
 const optionsFor = {
   start: ['issue', 'task-id', 'mode', 'task'],

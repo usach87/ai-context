@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from '../evaluation/integrity.mjs';
-import { archiveRun, captureConfiguration, normalizeTask, normalizeOutcome } from '../reporting/report-v2.mjs';
+import { archiveRun, captureConfiguration, normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { prepare, saveProposal, hash } from '../learning/index.mjs';
 import { checkIds, saveReview } from '../review/index.mjs';
 import { prepareEvaluation, recordEvaluation, taskInput } from '../evaluation/index.mjs';

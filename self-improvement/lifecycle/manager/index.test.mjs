@@ -5,13 +5,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, readFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LifecycleManager } from './manager.mjs';
-import { openProject } from '../config.mjs';
-import { ProjectStorage } from '../storage/project-storage.mjs';
-import { appendFeedback, manualEvent } from '../feedback/index.mjs';
-import { version } from '../version.mjs';
+import { LifecycleManager } from './index.mjs';
+import { openProject } from '../../config.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { appendFeedback, manualEvent } from '../../feedback/index.mjs';
+import { version } from '../../version.mjs';
 
-const cli = fileURLToPath(new URL('../../bin/ai-context.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const json = value => JSON.stringify(value) + '\n';
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'] }).trim();

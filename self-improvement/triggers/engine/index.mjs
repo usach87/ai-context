@@ -1,9 +1,9 @@
-import { triggerPolicy, rules } from './policy.mjs';
-import { readBase } from './base.mjs';
-import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../learning/index.mjs';
-import { saveRecipe } from '../learning/portable.mjs';
-import { createRecord, json } from '../storage/project-records.mjs';
-import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
+import { triggerPolicy, rules } from '../policy.mjs';
+import { readBase } from '../base.mjs';
+import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../../learning/index.mjs';
+import { saveRecipe } from '../../learning/portable.mjs';
+import { createRecord, json } from '../../storage/project-records.mjs';
+import { trackingFor, interventionCount, eventKey } from '../../interventions/index.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 export const runRef = report => 'run:' + report.issue + ':' + report.runId;
