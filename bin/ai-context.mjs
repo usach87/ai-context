@@ -102,7 +102,7 @@ function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || ['--help', '-h', 'help'].includes(command)) {
-    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback pending|collect|sync-pending|record-shared|preview|export|record|sync|list, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon, trigger check|status|explain|history|prepare|record, remote github|feedback|trigger\nSee package self-improvement/README.md.');
+    console.log('ai-context ' + version + '\nCommands: init, skill NAME, report start|finish, feedback pending|collect|sync-pending|record-shared|preview|export|record|sync|list, learning, review, evaluation, activation, monitoring, storage init|status|preview|export|validate, task start|context|finish|preview|export|validate|status|resume|abandon, trigger check|status|explain|history|prepare|record, remote github|feedback|trigger|reconcile\nSee package self-improvement/README.md.');
     return;
   }
   if (command === '--version') { console.log(version); return; }

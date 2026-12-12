@@ -446,3 +446,7 @@ See [Telemetry adapters](telemetry/README.md) for the current boundary and limit
 ### Automated CI feedback and trigger checks (v0.4.10)
 
 Optional read-only GitHub Actions consumer workflow captures exact CI attempts and publishes merged READY recommendations; agents import feedback into normal reviewed PRs. Learning Agent still requires explicit confirmation. [Setup and protocol](remote/README.md#automated-ci-feedback-and-ready-notifications-v0410).
+
+### CI Feedback reconciliation (v0.4.11)
+
+Read-only bounded CI attempt inventory and exact canonical backfill compare against committed storage, expose coverage gaps and allow agents to import missing events into ordinary PRs. [Protocol](remote/README.md#ci-feedback-reconciliation-and-historical-backfill-v0411).

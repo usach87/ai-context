@@ -6,6 +6,7 @@ import { assess } from '../triggers/engine.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { collectCiAttempt } from './ci-feedback.mjs';
 import { notification } from './automation.mjs';
+import { reconcileRecords } from './reconciliation.mjs';
 
 const repository='fixture/project', head='1'.repeat(40), newer='2'.repeat(40), code='3'.repeat(40),
   treeSha='4'.repeat(40), base='5'.repeat(40), now='2026-01-01T10:00:00.000Z';
@@ -40,6 +41,8 @@ function fixture({number=10,attempt=1,conclusion='failure',jobNames=['code','bro
     ['actions/runs/'+number+'/attempts/'+attempt,run],
     ['commits/'+head+'/pulls?per_page=100&page=1',[{number:7}]],
     ['pulls/7',{number:7,base:{ref:'main',repo:{full_name:repository}},head:{ref:'fix/browser',sha:newer,repo:{full_name:repository}}}],
+    ['pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[{number:7}]],
+    ['pulls/7/commits?per_page=100&page=1',[{sha:head}]],
     ['pulls/7/files?per_page=100&page=1',[{filename:path,status:'added',sha:blob.sha}]],
     ['git/commits/'+head,{sha:head,tree:{sha:treeSha}}],
     ['git/trees/'+treeSha+'?recursive=1',{sha:treeSha,truncated:false,tree:reportPresent?[...substantive,blob]:substantive}],
@@ -92,6 +95,7 @@ test('reject wrong job head, foreign repo, wrong workflow and corrupted report b
 });
 test('missing or ambiguous same-repository PR fails closed; old report blob must still be immutable',()=>{
   const missing=fixture();missing.responses.set('commits/'+head+'/pulls?per_page=100&page=1',[]);
+  missing.responses.set('pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[]);
   assert.throws(missing.collect,/no unique/);
   const changed=fixture();changed.responses.get('pulls/7/files?per_page=100&page=1')[0].sha='f'.repeat(40);
   assert.equal(changed.collect().status,'NO_BOUND_REPORT');
@@ -110,4 +114,97 @@ test('READY notification is stable, does not trust a PR artifact, and never invo
   assert.equal(notification({status:'NOT_READY'},()=>{throw Error('must not fetch')},repository,'main',100).notification,'NONE');
   artifacts.artifacts[0].expired=true;
   assert.equal(notification(result,api,repository,'main',100).notification,'NEW');
+});
+
+test('closed or merged PR is discovered by branch fallback but verified by historical commit',()=>{
+  const f=fixture();
+  f.responses.set('commits/'+head+'/pulls?per_page=100&page=1',[]);
+  f.responses.get('pulls/7').state='closed';
+  f.responses.get('pulls/7').merged=true;
+  assert.equal(f.collect().pr,7);
+  f.responses.set('pulls/7/commits?per_page=100&page=1',[{sha:newer}]);
+  assert.throws(f.collect,/no unique/);
+});
+test('reused branch with another PR cannot steal historical feedback',()=>{
+  const f=fixture();
+  f.responses.set('pulls?state=all&head=fixture%3Afix%2Fbrowser&base=main&per_page=100&page=1',[{number:7},{number:8}]);
+  f.responses.set('pulls/8',{...f.responses.get('pulls/7'),number:8});
+  f.responses.set('pulls/8/commits?per_page=100&page=1',[{sha:newer}]);
+  assert.equal(f.collect().pr,7);
+  f.responses.set('pulls/8/commits?per_page=100&page=1',[{sha:head}]);
+  assert.throws(f.collect,/no unique/);
+});
+
+function reconciliationFixture({captured=true, prior=[], missingParent=false, more=false, pending=false, brokenAttempt=false}={}){
+  const failed=fixture(), passed=fixture({attempt:2,conclusion:'success'});
+  const run={...passed.run,run_attempt:2,status:pending?'in_progress':'completed'};
+  const records=new Map(missingParent?[]:[[failed.parent.key,failed.parent.entry]]);
+  for(const artifact of prior)records.set(artifact.path.slice('.ai-context/'.length),entry(artifact));
+  const inventory='actions/workflows/ci.yml/runs?event=pull_request&per_page=20&page=1';
+  const api=path=>{
+    if(path===inventory)return {total_count:more?21:1,workflow_runs:[run]};
+    if(path.startsWith('actions/artifacts?name=')){
+      const name=path.split('name=')[1].split('&')[0];
+      return {total_count:captured?1:0,artifacts:captured?[{name,expired:false,workflow_run:{id:99}}]:[]};
+    }
+    if(path==='actions/runs/99')return {id:99,path:'.github/workflows/ai-context-automation.yml',repository:{full_name:repository},
+      head_repository:{full_name:repository},head_branch:'main',event:'workflow_run',status:'completed',conclusion:'success'};
+    if(failed.responses.has(path))return failed.responses.get(path);
+    if(passed.responses.has(path))return passed.responses.get(path);
+    throw Error('unexpected '+path);
+  };
+  const collect=(project,repo,id,attempt)=>{
+    if(brokenAttempt&&attempt===1)throw Error('expired');
+    return collectCiAttempt(project,repo,id,attempt,attempt===1?failed.api:passed.api);
+  };
+  const reconcile=()=>reconcileRecords(context,repository,records,{},api,collect);
+  return {failed,passed,records,reconcile};
+}
+test('reconciliation finds collected but unimported feedback and reconstructs exact original failed attempt',()=>{
+  const {failed,passed,reconcile}=reconciliationFixture();
+  const result=reconcile();
+  assert.equal(result.status,'IMPORT_REQUIRED');
+  assert.equal(result.scanned,2);
+  assert.equal(result.coverage.missingArtifacts,2);
+  assert.equal(result.coverage.reportsWithoutCommittedExactCI,1);
+  assert.deepEqual(result.observations.map(x=>[x.ciStatus,x.status]),[
+    ['failed','CAPTURED_NOT_IMPORTED'],['passed','CAPTURED_NOT_IMPORTED']]);
+  assert.deepEqual(result.artifacts.map(a=>a.content).sort(),[failed.collect().artifacts[0].content,passed.collect().artifacts[0].content].sort());
+  assert.deepEqual(reconcile(),result);
+});
+test('historical backfill reconstructs missing artifacts after expiry, even when success already imported',()=>{
+  const passed=fixture({attempt:2,conclusion:'success'}).collect().artifacts;
+  const {failed,records,reconcile}=reconciliationFixture({captured:false,prior:passed});
+  const result=reconcile();
+  assert.equal(result.status,'IMPORT_REQUIRED');
+  assert.deepEqual(result.observations.map(x=>x.status),['RECOVERED_NOT_IMPORTED','IMPORTED']);
+  assert.deepEqual(result.artifacts,failed.collect().artifacts);
+  const a=result.artifacts[0];records.set(a.path.slice('.ai-context/'.length),entry(a));
+  const after=reconcile();assert.equal(after.status,'CHECKED_WINDOW');assert.equal(after.artifacts.length,0);
+  assert.equal(after.coverage.committedExactAttempts,2);
+  assert.equal(assess(records,triggerPolicy(config)).signals.find(x=>x.type==='QA_FAILURES').actual,1);
+});
+test('reconciliation reports missing parents and unavailable old attempts rather than false completeness',()=>{
+  const missing=reconciliationFixture({missingParent:true}).reconcile();
+  assert.equal(missing.status,'INCOMPLETE');assert.equal(missing.artifacts.length,0);
+  assert.equal(missing.gaps[0].reason,'PARENT_NOT_MERGED');
+  const broken=reconciliationFixture({brokenAttempt:true}).reconcile();
+  assert.equal(broken.gaps[0].reason,'CI_OR_PR_EVIDENCE_UNAVAILABLE');
+  assert.equal(broken.observations[0].status,'UNAVAILABLE');
+});
+test('bounded scan never claims global completeness and pending attempts are not invented',()=>{
+  const failed=fixture().collect().artifacts,passed=fixture({attempt:2,conclusion:'success'}).collect().artifacts;
+  const more=reconciliationFixture({prior:[...failed,...passed],more:true}).reconcile();
+  assert.equal(more.status,'INCOMPLETE');assert.equal(more.window.nextPage,2);
+  const pending=reconciliationFixture({prior:failed,pending:true}).reconcile();
+  assert.equal(pending.status,'INCOMPLETE');assert.equal(pending.observations[1].status,'PENDING_CI');
+});
+test('unbound legacy aggregate feedback cannot suppress exact attempt recovery',()=>{
+  const {failed,records,reconcile}=reconciliationFixture({captured:false});
+  const r=entry(failed.collect().artifacts[0]).record;
+  const {ciRun,...data}=r.data;
+  const {id,recordedAt,...payload}={...r,data};
+  const item=createRecord(config.projectId,'feedback',{...payload,id:digest(JSON.stringify(payload)),recordedAt});
+  records.set(item.key,item.entry);
+  assert.equal(reconcile().coverage.missingArtifacts,2);
 });

@@ -542,3 +542,7 @@ Controlled Evaluation по-прежнему требует реальных не
 ### Автоматический CI Feedback и триггеры (v0.4.10)
 
 Опциональный read-only workflow проекта-потребителя собирает точные попытки CI и проверяет READY по merged данным. Агент переносит Feedback в обычный reviewed PR. Learning Agent запускается только после явного подтверждения. [Настройка и протокол](remote/README.ru.md).
+
+### CI Feedback Reconciliation (v0.4.11)
+
+Read-only проверка истории attempts, восстановление канонического Feedback и выявление пробелов относительно committed storage. Агент переносит отсутствующие записи в обычный PR. [Протокол](remote/README.ru.md).
