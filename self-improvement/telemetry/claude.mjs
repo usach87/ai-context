@@ -4,12 +4,11 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expandPath } from '../config.mjs';
-import { classify, maxScanBytes, maxScanFiles, maxTraceBytes, traceFile, tracePrefix } from './codex.mjs';
+import { classify, limits, markers, scanLines, unavailable as unknown } from './stream.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const agentIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const messageIdPattern = /^[A-Za-z0-9_-]{1,256}$/;
-const unavailable = reason => ({ status: 'unavailable', reason });
 
 function count(value) {
   if (value === undefined || value === null) { return 0; }
@@ -105,45 +104,58 @@ function findSessionFile(projects, sessionId) {
   return matches[0];
 }
 
-export function readRootTrace(projects, sessionId) {
+// Streaming reader: only assistant records and subagent launch results are parsed; the start
+// boundary is a byte offset with the SHA-256 of the bytes before it.
+const rootMarkers = markers('"type":"assistant"', '"agentId"');
+const childMarkers = markers('"type":"assistant"');
+
+export function readRootTrace(projects, sessionId, marker = null) {
   try {
     const name = findSessionFile(projects, sessionId);
-    const { records, bytes } = traceFile(join(projects, name), maxTraceBytes);
-    return { name, records, bytes, events: messageEvents(records, { sessionId, sidechain: false }),
+    const boundary = marker?.traceBytes ?? null;
+    const usageRecords = [];
+    const tail = [];
+    const scan = scanLines(join(projects, name), { markers: rootMarkers, prefixAt: boundary, onLine: (line, offset) => {
+      const record = JSON.parse(line);
+      if (isUsageRecord(record)) { usageRecords.push(record); }
+      if (boundary !== null && offset >= boundary) { tail.push(record); }
+    } });
+    return { name, bytes: scan.bytes, events: messageEvents(usageRecords, { sessionId, sidechain: false }), tail,
+      boundary: { bytes: scan.bytes, prefix: scan.prefix }, prefixAtMarker: scan.prefixAt,
       telemetry: { status: 'observed', reason: null } };
   } catch (error) {
-    return { records: [], events: [], telemetry: unavailable(error.code === 'ENOENT' ? 'trace-missing' : classify(error)) };
+    return { events: [], tail: [], telemetry: unknown(classify(error)) };
   }
 }
 
 export function collectTaskTrace(projects, sessionId, marker, root) {
   try {
     if (root.telemetry.status !== 'observed') { return { allEvents: [], telemetry: root.telemetry }; }
-    if (marker.tracePrefix && (root.records.length < marker.recordCount ||
-        tracePrefix(root.records.slice(0, marker.recordCount)) !== marker.tracePrefix)) {
+    if (!marker.tracePrefix || root.prefixAtMarker !== marker.tracePrefix || root.events.length < marker.eventCount) {
       throw Error('trace-changed');
     }
-    if (root.events.length < marker.eventCount) { throw Error('trace-changed'); }
-    if (root.events.length === marker.eventCount) { return { allEvents: [], telemetry: unavailable('no-events') }; }
+    if (root.events.length === marker.eventCount) { return { allEvents: [], telemetry: unknown('no-events') }; }
     const allEvents = root.events.slice();
     // Legacy layout: sidechain records inside the root file. Only records after the boundary count.
-    allEvents.push(...messageEvents(root.records.slice(marker.recordCount), { sessionId, sidechain: true }));
+    allEvents.push(...messageEvents(root.tail, { sessionId, sidechain: true }));
     // Current layout: <project>/<sessionId>/subagents/agent-<agentId>.jsonl, attributed to the task
     // only when the root session launched the agent after the start boundary.
     const directory = join(projects, dirname(root.name), sessionId, 'subagents');
     let bytes = root.bytes;
     let files = 1;
-    for (const agentId of launchedAgents(root.records, marker.recordCount)) {
+    for (const agentId of launchedAgents(root.tail, 0)) {
       const path = join(directory, `agent-${agentId}.jsonl`);
       if (!existsSync(path)) { continue; }
       if (lstatSync(path).isSymbolicLink()) { throw Error('trace-unreadable'); }
-      if (++files > maxScanFiles) { throw Error('scan-limit'); }
-      const trace = traceFile(path, maxScanBytes - bytes);
-      bytes += trace.bytes;
-      allEvents.push(...messageEvents(trace.records, { sessionId, threadId: agentId, sidechain: true }));
+      if (++files > limits.maxScanFiles) { throw Error('scan-limit'); }
+      const records = [];
+      const scan = scanLines(path, { markers: childMarkers, budget: limits.maxTaskBytes - bytes,
+        onLine: line => { records.push(JSON.parse(line)); } });
+      bytes += scan.bytes;
+      allEvents.push(...messageEvents(records, { sessionId, threadId: agentId, sidechain: true }));
     }
     return { allEvents, telemetry: { status: 'observed', reason: null } };
-  } catch (error) { return { allEvents: [], telemetry: unavailable(classify(error)) }; }
+  } catch (error) { return { allEvents: [], telemetry: unknown(classify(error)) }; }
 }
 
 export const claudeAdapter = Object.freeze({
@@ -155,11 +167,12 @@ export const claudeAdapter = Object.freeze({
   open(root, config, sessionId) {
     const projects = expandPath(config.telemetry?.claude?.projectsPath ?? '~/.claude/projects', root);
     return {
-      readRoot: () => readRootTrace(projects, sessionId),
+      readRoot: marker => readRootTrace(projects, sessionId, marker),
       collect: (marker, trace) => collectTaskTrace(projects, sessionId, marker, trace),
-      prefix: tracePrefix,
-      actions: toolActions,
-      model: modelFromRecords,
+      verified: (marker, trace) => trace.telemetry.status === 'observed' && Boolean(marker.tracePrefix) &&
+        trace.prefixAtMarker === marker.tracePrefix,
+      actions: (marker, trace) => toolActions(trace.tail, 0),
+      model: (marker, trace) => modelFromRecords(trace.tail),
     };
   },
 });

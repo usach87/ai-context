@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expandPath } from '../config.mjs';
+import { classify as classifyStream, firstLine, limits, markers, scanLines, unavailable as unknown } from './stream.mjs';
 const fields = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 
 export function readSessionRecords(path) {
@@ -144,6 +145,79 @@ export function modelFromRecords(records) {
 }
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+// Streaming reader (v0.5): reads Codex JSONL line by line and parses only token, model and tool
+// lines, so trace size no longer bounds telemetry. The start boundary is a byte offset with the
+// SHA-256 of the bytes before it. Child threads are selected by session_meta.session_id.
+const rootMarkers = markers('"token_usage_record"', '"turn_context"', '"function_call"', '"custom_tool_call"');
+const childMarkers = markers('"token_usage_record"');
+
+function findRoot(sessions, sessionId) {
+  const names = readdirSync(sessions, { recursive: true }).filter(name => name.endsWith(sessionId + '.jsonl'));
+  if (names.length !== 1) { throw Error(names.length ? 'trace-ambiguous' : 'trace-missing'); }
+  return names[0];
+}
+
+export function streamRootTrace(sessions, sessionId, marker = null) {
+  try {
+    const name = findRoot(sessions, sessionId);
+    const boundary = marker?.traceBytes ?? null;
+    const events = [];
+    const tail = { actions: [], models: [] };
+    const scan = scanLines(join(sessions, name), { markers: rootMarkers, prefixAt: boundary, onLine: (line, offset) => {
+      const record = JSON.parse(line);
+      if (record.type === 'token_usage_record') {
+        if (record.payload?.session_id === sessionId && record.payload?.thread_id === sessionId) { events.push(record); }
+        return;
+      }
+      if (boundary === null || offset < boundary) { return; }
+      if (record.type === 'turn_context') { tail.models.push(record); }
+      if (record.type === 'response_item') { tail.actions.push(record); }
+    } });
+    return { name, bytes: scan.bytes, events, tail, boundary: { bytes: scan.bytes, prefix: scan.prefix },
+      prefixAtMarker: scan.prefixAt, telemetry: { status: 'observed', reason: null } };
+  } catch (error) {
+    return { events: [], tail: { actions: [], models: [] }, telemetry: unknown(classifyStream(error)) };
+  }
+}
+
+export function streamTaskTrace(sessions, sessionId, marker, root) {
+  try {
+    if (root.telemetry.status !== 'observed') { return { allEvents: [], telemetry: root.telemetry }; }
+    if (!marker.tracePrefix || root.prefixAtMarker !== marker.tracePrefix || root.events.length < marker.eventCount) {
+      throw Error('trace-changed');
+    }
+    const turnIds = new Set(root.events.slice(marker.eventCount).map(event => event.payload?.root_turn_id));
+    if (!turnIds.size) { return { allEvents: [], telemetry: unknown('no-events') }; }
+    const allEvents = root.events.slice();
+    let bytes = root.bytes;
+    let files = 1;
+    // Only traces modified near/after start can contain new responses (best effort).
+    const cutoff = Date.parse(marker.startedAt) - 2000;
+    for (const name of readdirSync(sessions, { recursive: true }).filter(name => name.endsWith('.jsonl')).sort()) {
+      if (name === root.name) { continue; }
+      const path = join(sessions, name);
+      if (lstatSync(path).mtimeMs < cutoff) { continue; }
+      // Current Codex records the root session on line 1; other sessions are skipped without reading.
+      const meta = firstLine(path);
+      if (meta?.type === 'session_meta' && meta.payload?.session_id && meta.payload.session_id !== sessionId) { continue; }
+      if (++files > limits.maxScanFiles) { throw Error('scan-limit'); }
+      const scan = scanLines(path, { markers: childMarkers, budget: limits.maxTaskBytes - bytes, onLine: line => {
+        const event = JSON.parse(line);
+        if (event.type === 'token_usage_record' && turnIds.has(event.payload?.root_turn_id)) { allEvents.push(event); }
+      } });
+      bytes += scan.bytes;
+    }
+    const candidates = allEvents.filter(event => turnIds.has(event.payload?.root_turn_id));
+    if (candidates.some(event => !event.payload?.root_turn_id || !event.payload?.thread_id || !event.payload?.response_id)) {
+      throw Error('trace-unreadable');
+    }
+    const selected = taskEvents(root.events, allEvents, marker.eventCount);
+    sumUsage(selected);
+    if (!selected.length) { return { allEvents: [], telemetry: unknown('no-events') }; }
+    return { allEvents, telemetry: { status: 'observed', reason: null } };
+  } catch (error) { return { allEvents: [], telemetry: unknown(classifyStream(error)) }; }
+}
+
 export const codexAdapter = Object.freeze({
   validSessionId(id) { return typeof id === 'string' && uuid.test(id); },
   sessionId(env) {
@@ -153,11 +227,12 @@ export const codexAdapter = Object.freeze({
   open(root, config, sessionId) {
     const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
     return {
-      readRoot: () => readRootTrace(sessions, sessionId),
-      collect: (marker, trace) => collectTaskTrace(sessions, sessionId, marker, trace),
-      prefix: tracePrefix,
-      actions: toolActions,
-      model: modelFromRecords,
+      readRoot: marker => streamRootTrace(sessions, sessionId, marker),
+      collect: (marker, trace) => streamTaskTrace(sessions, sessionId, marker, trace),
+      verified: (marker, trace) => trace.telemetry.status === 'observed' && Boolean(marker.tracePrefix) &&
+        trace.prefixAtMarker === marker.tracePrefix,
+      actions: (marker, trace) => toolActions(trace.tail.actions, 0),
+      model: (marker, trace) => modelFromRecords(trace.tail.models),
     };
   },
 });

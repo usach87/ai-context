@@ -176,10 +176,10 @@ export function executeReport({ root, config, store: state }, options) {
     }
     const adapter = openTelemetryAdapter(mode, root, config, sessionId);
     const disabled = config.telemetry?.enabled === false;
-    const rootTrace = manual || (disabled && !plan) ? { records: [], events: [], telemetry: {
+    // Adapters stream their traces; the start boundary is a byte offset plus a SHA-256 prefix.
+    const readTrace = marker => manual || (disabled && !plan) ? { events: [], telemetry: {
       status: disabled ? 'disabled' : 'unavailable', reason: disabled ? 'configured-off' : 'manual-mode',
-    } } : adapter.readRoot();
-    const { records, events } = rootTrace;
+    } } : adapter.readRoot(marker);
     state.mkdir();
     const markerPath = `issue-${issue}-active.json`;
     if (action === 'start') {
@@ -192,6 +192,8 @@ export function executeReport({ root, config, store: state }, options) {
           throw Error('Another Issue is already active in this session');
         }
       }
+      const rootTrace = readTrace(null);
+      const { events } = rootTrace;
       const task = normalizeTask(options.task ?? {});
       const configuration = captureConfiguration(root);
       let experimentStart;
@@ -216,14 +218,18 @@ export function executeReport({ root, config, store: state }, options) {
       const marker = { issue, sessionId, source, runId: expectedRunId ?? newRunId(), task, configuration, evaluationPlan: plan ?? null,
         ...(expectedRunId ? { managed: true } : {}),
         ...(experimentStart ? { experimentStart } : {}),
-        startedAt: new Date().toISOString(), eventCount: events.length, recordCount: records.length,
+        startedAt: new Date().toISOString(), eventCount: events.length,
         telemetry: disabled ? { status: 'disabled', reason: 'configured-off' } : rootTrace.telemetry,
-        ...(rootTrace.telemetry.status === 'observed' ? { tracePrefix: adapter.prefix(records) } : {}) };
+        ...(rootTrace.telemetry.status === 'observed' ?
+          { traceBytes: rootTrace.boundary.bytes, tracePrefix: rootTrace.boundary.prefix } : {}) };
       state.create(markerPath, JSON.stringify(marker) + '\n');
       return marker;
     } else {
       const marker = JSON.parse(state.read(markerPath));
       if ((marker.evaluationPlan ?? null) !== (plan ?? null)) { throw Error('Evaluation plan changed'); }
+      const rootTrace = readTrace(marker);
+      const { events } = rootTrace;
+      const verified = rootTrace.telemetry.status === 'observed' && adapter.verified(marker, rootTrace);
       let experiment;
       if (plan) {
         const paths = 'learning/evaluations/plans';
@@ -247,10 +253,8 @@ export function executeReport({ root, config, store: state }, options) {
       }
       return finishTask({ state, issue, sessionId, events, allEvents: capture.allEvents, telemetry: capture.telemetry,
         summary: options.summary ?? '', details: options.details ?? {},
-        actions: !disabled && marker.telemetry?.status === 'observed' && rootTrace.telemetry.status === 'observed' &&
-          adapter.prefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? adapter.actions(records, marker.recordCount) : [],
-        model: (marker.telemetry?.status === 'observed' || plan) && rootTrace.telemetry.status === 'observed' &&
-          adapter.prefix(records.slice(0, marker.recordCount)) === marker.tracePrefix ? adapter.model(records.slice(marker.recordCount)) : null,
+        actions: !disabled && marker.telemetry?.status === 'observed' && verified ? adapter.actions(marker, rootTrace) : [],
+        model: (marker.telemetry?.status === 'observed' || plan) && verified ? adapter.model(marker, rootTrace) : null,
         status: options.status ?? 'completed', source, pendingKey, experiment,
         codeEvidence: !plan && config.storage.project?.enabled ? captureCodeEvidence(root) : null });
     }

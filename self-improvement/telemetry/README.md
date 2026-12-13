@@ -40,6 +40,25 @@ can contribute real quality evidence to learning and task-volume triggers. Contr
 interactive-session Monitoring cohorts require genuine matching model/session evidence; they do not
 accept manual reports as a substitute.
 
+## Streaming trace reading (v0.5.0)
+
+Adapters stream traces line by line and parse only relevant lines (Codex: token_usage_record,
+turn_context and tool calls; Claude Code: assistant records and subagent launches), so memory
+depends on selected events, not on trace size. The former 32 MB root / 64 MB total limits are
+replaced by guards: 64 MB per line, 2 GB read per task and 512 child traces; exceeding a guard
+still yields `scan-limit` (unknown usage), never a crash or a guess.
+
+The start boundary is the byte offset after the last complete line plus the SHA-256 of the bytes
+before it (`traceBytes`, `tracePrefix` in the active marker). At finish the adapter re-hashes the
+same bytes; a rewritten or truncated history is `trace-changed`. A trailing partial line is
+outside the boundary. Codex child traces are selected by `session_meta.session_id` on line 1;
+traces of other sessions are skipped without reading. Forked Codex subagents copy the parent
+history without token records, so they are not double counted. Legacy child traces without
+session_meta are still read with the root-turn rule. Reader contract for built-in adapters:
+`readRoot(marker | null)`, `collect(marker, trace)`, `verified(marker, trace)`,
+`actions(marker, trace)`, `model(marker, trace)`. Legacy array-based exports in `codex.mjs`
+remain for API users. Finish active runs before upgrading.
+
 ## Adapter boundary
 
 `provider/index.mjs` owns the built-in registry and selection. `codex.mjs` and `claude.mjs` own
@@ -48,7 +67,7 @@ require their own adapter for automatic telemetry; ordinary reporting needs none
 
 To add a built-in adapter, implement `sessionId(env)` (identity or null),
 `validSessionId(id)` (boolean), and `open(root, config, sessionId)` (reader exposing
-`readRoot`, `collect`, `prefix`, `actions`, `model` with the existing normalized shapes).
+`readRoot`, `collect`, `verified`, `actions`, `model` with the existing normalized shapes).
 Register it under a stable mode name in `provider/index.mjs`, include it in the package,
 and test identity, missing traces, integrity and compatibility before enabling it.
 The existing Codex adapter supplies bounded root/child collection, trace prefix integrity,

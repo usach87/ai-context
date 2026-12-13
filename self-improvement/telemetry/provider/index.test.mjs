@@ -30,7 +30,7 @@ test('adapter validates persisted identity and exposes trace reader contract',()
   for (const mode of ['codex','claude']) {
     assert.throws(()=>openTelemetryAdapter(mode,'/example',{},'not-a-uuid'),/Invalid telemetry adapter/);
     const reader = openTelemetryAdapter(mode,'/example',{},sid);
-    for (const method of ['readRoot','collect','prefix','actions','model']) {
+    for (const method of ['readRoot','collect','verified','actions','model']) {
       assert.equal(typeof reader[method],'function',mode+'.'+method);
     }
   }

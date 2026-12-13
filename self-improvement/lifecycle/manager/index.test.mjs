@@ -330,7 +330,9 @@ test('malformed or rewritten trace does not discard engineering evidence', t => 
   const trace = join(config.telemetry.codex.sessionsPath, 'rollout-' + sessionId + '.jsonl');
   writeFileSync(trace, json({ type: 'session_meta', payload: { id: sessionId } }));
   const first = manager.start({ ...startInput, mode: 'codex' });
-  appendFileSync(trace, '{incomplete');
+  // A complete but malformed token line is unreadable; a partial trailing line is still being
+  // written and stays outside the streamed trace (covered in telemetry/stream.test.mjs).
+  appendFileSync(trace, '{"type":"token_usage_record",broken\n');
   assert.equal(manager.finish(first.runId, finishInput).telemetry.reason, 'trace-unreadable');
   assert.equal(read(project, archive('task-example', first.runId)).usage, null);
   writeFileSync(trace, json({ type: 'session_meta', payload: { id: sessionId } }));

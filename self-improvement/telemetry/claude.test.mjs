@@ -23,11 +23,11 @@ function fixture(t) {
 }
 function run(dir, file, after) {
   const reader = claudeAdapter.open('/unused', { telemetry: { claude: { projectsPath: dir } } }, sid);
-  const start = reader.readRoot();
+  const start = reader.readRoot(null);
   const marker = { startedAt: new Date().toISOString(), eventCount: start.events.length,
-    recordCount: start.records.length, tracePrefix: reader.prefix(start.records) };
+    traceBytes: start.boundary?.bytes, tracePrefix: start.boundary?.prefix };
   after();
-  const finish = reader.readRoot();
+  const finish = reader.readRoot(marker);
   return { reader, marker, finish, capture: reader.collect(marker, finish) };
 }
 
@@ -66,8 +66,9 @@ test('task usage counts root messages and subagents launched after start, once p
     subagents: { input_tokens: 21, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0, total_tokens: 25 },
   });
   assert.equal(sumUsage(selected).total_tokens, 142);
-  assert.deepEqual(reader.actions(finish.records, marker.recordCount), [{ tool: 'Bash', namespace: null, callId: 'tool-msg_root', status: null }]);
-  assert.equal(reader.model(finish.records.slice(marker.recordCount)), 'claude-test-1');
+  assert.equal(reader.verified(marker, finish), true);
+  assert.deepEqual(reader.actions(marker, finish), [{ tool: 'Bash', namespace: null, callId: 'tool-msg_root', status: null }]);
+  assert.equal(reader.model(marker, finish), 'claude-test-1');
   assert.ok(!JSON.stringify(selected).includes('private') && !JSON.stringify(selected).includes('secret'));
 });
 
@@ -94,7 +95,10 @@ test('missing, ambiguous, rewritten or idle traces leave usage unknown', t => {
   symlinkSync(file, join(other, sid + '.jsonl'));
   assert.deepEqual(reader.readRoot().telemetry, { status: 'unavailable', reason: 'trace-ambiguous' });
   rmSync(other, { recursive: true });
-  appendFileSync(file, '{broken\n');
+  // Lines without a relevant marker are not parsed; a broken relevant line makes the trace unreadable.
+  appendFileSync(file, '{broken unrelated line\n');
+  assert.deepEqual(reader.readRoot().telemetry, { status: 'observed', reason: null });
+  appendFileSync(file, '{"type":"assistant",broken\n');
   assert.deepEqual(reader.readRoot().telemetry, { status: 'unavailable', reason: 'trace-unreadable' });
   void project;
 });

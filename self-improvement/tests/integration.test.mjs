@@ -32,7 +32,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.ru.md'));
   for (const path of ['self-improvement/remote/index.mjs','self-improvement/remote/README.md',
     'self-improvement/remote/README.ru.md','examples/project-storage/ai-context-report.yml',
-    'self-improvement/telemetry/provider/index.mjs','self-improvement/telemetry/claude.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
+    'self-improvement/telemetry/provider/index.mjs','self-improvement/telemetry/claude.mjs','self-improvement/telemetry/stream.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',
