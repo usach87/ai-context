@@ -2,9 +2,10 @@
 // Keep persisted mode names stable for historical lifecycle records. A future adapter must
 // provide a trustworthy start/finish boundary and normalized events before it can be registered.
 import { codexAdapter } from '../codex.mjs';
+import { claudeAdapter } from '../claude.mjs';
 
 // Built-in registry. Each adapter owns its identity format and trace configuration.
-const adapters = Object.freeze({ codex: codexAdapter });
+const adapters = Object.freeze({ codex: codexAdapter, claude: claudeAdapter });
 
 export function isReportMode(mode) {
   return mode === 'manual' || Object.hasOwn(adapters, mode);

@@ -11,11 +11,25 @@ any agent with a trusted Git/Node.js checkout. GitHub-API-only agents may use th
 | auto (default) | One recognized supported trace session; otherwise manual | Observed adapter evidence or unknown usage |
 | manual | Explicit or automatic fallback | Real task outcomes; session/model/usage null |
 | codex | Existing explicit adapter mode | Codex JSONL when available |
+| claude | Explicit adapter mode or auto with CLAUDE_CODE_SESSION_ID | Claude Code session JSONL when available |
 
-The only implemented interactive adapter is Codex. Its optional configuration:
+Two interactive adapters are implemented: Codex and Claude Code. Codex optional configuration:
 `telemetry.codex.sessionsPath` (defaults to `~/.codex/sessions`), CODEX_SESSION_ID or
 CODEX_THREAD_ID (UUID). New default config is vendor-neutral: `"telemetry": {"enabled": true}`.
 Existing configuration and explicit mode remain valid. Disable token capture with telemetry.enabled=false.
+
+Claude Code: CLAUDE_CODE_SESSION_ID (UUID, set by Claude Code for its Bash tool) and optional
+`telemetry.claude.projectsPath` (defaults to `~/.claude/projects`; set it when CLAUDE_CONFIG_DIR is
+changed). The root trace is `<projectsPath>/<project>/<sessionId>.jsonl` and must be unique.
+Each API message is counted once (Claude Code writes one record per content block with the same
+message id); `<synthetic>` messages are ignored. Usage maps to the normalized fields as
+input_tokens = input + cache_creation_input + cache_read_input, cached_input_tokens = cache_read_input,
+reasoning_output_tokens = thinking tokens (subset of output), total = input + output.
+Subagents are read from `<project>/<sessionId>/subagents/agent-<agentId>.jsonl` only for agents whose
+launch result appears in the root trace after the start boundary; legacy in-file sidechain records after
+the boundary are also counted. A subagent launched before start is not attributed to the task. Tool
+actions keep only tool name and call id, never inputs or results. When both Codex and Claude Code
+identities are present, auto mode is ambiguous and falls back to manual.
 The supported session identity is still required for interactive mode; never reconstruct a failed
 start boundary or substitute another session. Complete active runs before upgrading package versions.
 
@@ -28,8 +42,8 @@ accept manual reports as a substitute.
 
 ## Adapter boundary
 
-`provider/index.mjs` owns the built-in registry and selection. `codex.mjs` owns Codex-specific
-session discovery, UUID validation, configuration and trace reading. Other agents may
+`provider/index.mjs` owns the built-in registry and selection. `codex.mjs` and `claude.mjs` own
+vendor-specific session discovery, UUID validation, configuration and trace reading. Other agents may
 require their own adapter for automatic telemetry; ordinary reporting needs none.
 
 To add a built-in adapter, implement `sessionId(env)` (identity or null),
@@ -41,7 +55,7 @@ The existing Codex adapter supplies bounded root/child collection, trace prefix 
 model extraction and tool action metadata. Normalized token event helpers and the legacy public
 telemetry exports remain compatible. The core lifecycle uses the selected mode and session,
 not vendor environment variables. There is no arbitrary external adapter loader, provider API
-call, automatic installation or support for other trace formats yet. Adding another adapter
+call, automatic installation or support for trace formats other than Codex and Claude Code yet. Adding another adapter
 requires an independently tested mapping into the existing normalized event contract,
 reliable session/model identity, start/end integrity, comparable evaluation and monitoring;
 unknown data must remain unknown. Do not weaken evaluation or quality gates.

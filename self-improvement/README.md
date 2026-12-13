@@ -75,7 +75,7 @@ edit an ownership marker merely to bypass isolation.
 | Component | Responsibility |
 |---|---|
 | reporting/ | Task Report v2, immutable archived runs, task/outcome normalization |
-| telemetry/ | Optional trace adapters, normalized token/role totals; built-in Codex JSONL adapter |
+| telemetry/ | Optional trace adapters, normalized token/role totals; built-in Codex and Claude Code JSONL adapters |
 | feedback/ | Append-only manual feedback; optional GitHub adapter (PR head, CI, reviews) |
 | learning/ | Bounded local evidence snapshots and content-addressed PROPOSED artifacts |
 | review/ | Six independent semantic checks on a clean baseline |
@@ -376,7 +376,7 @@ findings. Token savings are a possible secondary benefit, not the optimization o
 proposal and independently verified improvement do not require a reduction in tokens.
 
 `task start` and `report start/finish` default to auto mode: a recognized supported session selects
-its trace adapter; otherwise manual. The existing explicit `--mode=codex` remains supported.
+its trace adapter; otherwise manual. Explicit `--mode=codex` and `--mode=claude` are supported.
 `--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
 ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
 Optional `telemetry.enabled: false` disables token collection. Session identity remains required for an
@@ -438,7 +438,7 @@ lifecycle, reports, storage, feedback and learning do not require a particular L
 Both `task start` and low-level `report start/finish` default to auto: use a recognized
 supported trace adapter, otherwise manual. Manual means unknown session/model/token usage,
 not a human-only task. Use explicit `--mode=manual` at both low-level boundaries if needed.
-Codex is the current optional interactive trace adapter, not a runtime dependency.
+Codex and Claude Code are the current optional interactive trace adapters, not runtime dependencies.
 Controlled evaluation still requires genuine independent comparable interactive trials and
 observed model evidence; agents without a compatible adapter cannot execute these trials.
 See [Telemetry adapters](telemetry/README.md) for the current boundary and limitations.

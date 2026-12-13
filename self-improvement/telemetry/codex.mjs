@@ -69,13 +69,13 @@ export function usageByRole(events, sessionId) {
 }
 
 // Optional diagnostic telemetry: never interpret observed records as a complete task bill.
-const maxTraceBytes = 32 * 1024 * 1024;
-const maxScanBytes = 64 * 1024 * 1024;
-const maxScanFiles = 512;
+export const maxTraceBytes = 32 * 1024 * 1024;
+export const maxScanBytes = 64 * 1024 * 1024;
+export const maxScanFiles = 512;
 const unavailable = reason => ({ status: 'unavailable', reason });
 export const tracePrefix = records => createHash('sha256').update(JSON.stringify(records)).digest('hex');
 
-function traceFile(path, budget) {
+export function traceFile(path, budget) {
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.isSymbolicLink()) { throw Error('trace-unreadable'); }
   if (stat.size > maxTraceBytes || stat.size > budget) { throw Error('scan-limit'); }
@@ -84,7 +84,7 @@ function traceFile(path, budget) {
   if (bytes > maxTraceBytes || bytes > budget) { throw Error('scan-limit'); }
   return { records: raw.split('\n').filter(Boolean).map(line => JSON.parse(line)), bytes };
 }
-function classify(error) {
+export function classify(error) {
   return ['trace-missing', 'trace-ambiguous', 'trace-changed', 'scan-limit', 'trace-unreadable'].includes(error.message) ?
     error.message : 'trace-unreadable';
 }

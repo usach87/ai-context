@@ -88,7 +88,7 @@ CI проверка отклоняется. Не храните credentials в �
 | Компонент | Ответственность |
 |---|---|
 | reporting/ | Task Report v2, неизменяемые архивы запусков, нормализация задач и результатов |
-| telemetry/ | Опциональные адаптеры трасс, токены по ролям; встроенный адаптер Codex JSONL |
+| telemetry/ | Опциональные адаптеры трасс, токены по ролям; встроенные адаптеры Codex и Claude Code JSONL |
 | feedback/ | Append-only feedback, опциональный GitHub adapter для PR, CI и Review |
 | learning/ | Ограниченные снимки опыта, предложения PROPOSED, переносимые рецепты |
 | review/ | Шесть независимых смысловых проверок на чистом baseline |
@@ -270,7 +270,7 @@ npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --m
 Подробнее: [Evaluation Hardening](evaluation/README.ru.md).
 
 Для каждой задачи выполняются две отдельные свежие сессии с одинаковым поддерживаемым
-адаптером трасс (сейчас Codex): на точном baseline
+адаптером трасс (сейчас Codex или Claude Code): на точном baseline
 и candidate с одинаковыми настройками, permissions, критериями, без общего контекста между arms.
 Запускайте доверенный baseline CLI по абсолютному пути из trial-worktree.
 Используйте task JSON с category: evaluation:PLAN_ID:TASK_ID, complexity: null и
@@ -534,7 +534,7 @@ Remote Agent workflow после установки в default branch проек
 поддерживаемый адаптер распознанной сессии, иначе manual. Manual означает неизвестные
 session/model/token usage, а не обязательное выполнение человеком. При необходимости
 явно указывайте `--mode=manual` в обеих низкоуровневых командах.
-Codex — текущий опциональный адаптер интерактивных трасс, а не обязательная зависимость.
+Codex и Claude Code — текущие опциональные адаптеры интерактивных трасс, а не обязательные зависимости.
 Controlled Evaluation по-прежнему требует реальных независимых сопоставимых сессий
 с наблюдаемой моделью; без совместимого адаптера такие trials недоступны.
 Подробнее: [Адаптеры телеметрии](telemetry/README.ru.md).

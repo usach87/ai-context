@@ -7,7 +7,7 @@ description: Run the project controlled baseline/candidate evaluation for a revi
 
 Root coordinates a manual experiment. Use the existing Task Report v2 runner in actual fresh
 interactive agent sessions with a supported trace adapter and observed model identity. The current
-built-in interactive adapter is Codex; other agents need a compatible adapter before they can execute
+built-in interactive adapters are Codex and Claude Code (same adapter for both arms); other agents need a compatible adapter before they can execute
 these trials. Do not synthesize reports, start extra paid API calls or change active rules.
 Read the Learning Review Gate result and the proposal first. Require PASS_FOR_EVALUATION on current
 clean Git HEAD. If review, environment, independent contexts or real task reports are unavailable,
