@@ -12,6 +12,13 @@ these trials. Do not synthesize reports, start extra paid API calls or change ac
 Read the Learning Review Gate result and the proposal first. Require PASS_FOR_EVALUATION on current
 clean Git HEAD. If review, environment, independent contexts or real task reports are unavailable,
 report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence for a proposal.
+Before preparing a candidate or freezing trials, run the trusted CLI `telemetry health --mode=auto
+--model=NAME --require-ready` (one command) in the intended interactive runtime; NAME is the actual
+intended model, not an invented value. If root is an API-only coordinator, the actual interactive
+worker must run the probe. Resolve unavailable, ambiguous or mismatched model evidence before
+continuing; if it cannot be resolved, report INCONCLUSIVE. Missing token events alone do not block
+quality evaluation. The probe observes current session history only, not a future trial boundary,
+subagent attribution, independent QA or actual trial evidence.
 
 1. Delegate a minimal candidate implementation to Developer in a separate Git worktree
    from the reviewed HEAD (named branch for shared storage; detached is fine for local-only). The explicit evaluation request authorizes an experimental candidate only.
@@ -46,6 +53,9 @@ report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence
    and actual settings/environment declarations at both boundaries. Keep HEAD and index unchanged;
    leave trial output unstaged and preserve it for QA. Do not change the reviewed target or protected
    instructions, quality infrastructure or frozen context files.
+   Before each trial start, run the trusted CLI `telemetry health --mode=auto --model=NAME
+   --require-ready` (one command) in that actual worker session, using the planned model. A fresh
+   session may need its first real model response flushed before probing; do not fabricate trace data.
    Never invoke candidate-controlled reporting code. Do not write live project task reports.
    If a worker cannot run with a trace and observed model, do not fabricate results.
 4. Fresh independent QA who did not implement the candidate or execute the trials checks actual

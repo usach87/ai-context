@@ -55,9 +55,42 @@ outside the boundary. Codex child traces are selected by `session_meta.session_i
 traces of other sessions are skipped without reading. Forked Codex subagents copy the parent
 history without token records, so they are not double counted. Legacy child traces without
 session_meta are still read with the root-turn rule. Reader contract for built-in adapters:
-`readRoot(marker | null)`, `collect(marker, trace)`, `verified(marker, trace)`,
+`readRoot(marker | null, { probe?: boolean })`, `collect(marker, trace)`, `verified(marker, trace)`,
 `actions(marker, trace)`, `model(marker, trace)`. Legacy array-based exports in `codex.mjs`
 remain for API users. Finish active runs before upgrading.
+
+## Telemetry health and evaluation preflight (v0.5.1)
+
+```sh
+npx --no-install ai-context telemetry health
+npx --no-install ai-context telemetry health --mode=codex --model=MODEL --require-ready
+```
+
+This read-only diagnostic uses the same adapter selection and bounded streaming reader as reporting.
+It does not start a task, write archives, fetch Git history or call a model. Output is a JSON summary
+without session IDs, trace paths, raw trace content or tool arguments. The probe checks the current
+root trace, existence of a usable complete-line boundary, a single observed historical model and
+the availability of valid root token events. A fresh/idle trace may not yet contain a model;
+wait for a real response to be recorded or use a different verified interactive session.
+An explicit --model compares the observed identity with the planned model.
+
+Session readiness is READY only when the root can be read, a nonempty complete-line boundary is
+available and a single valid model is observed (matching --model when supplied), without invalid
+token records. NOT_READY identifies disabled/manual/missing/ambiguous sessions or a model mismatch;
+INCONCLUSIVE indicates incomplete, mixed, unreadable or otherwise unverified trace evidence.
+Missing token events alone are diagnostic, not a quality gate. Default health exits successfully
+with the JSON even when not ready; --require-ready exits nonzero for other session statuses.
+It never certifies a future task boundary, child attribution, independence, evaluation or activation.
+Use it before evaluation preparation and in each real trial session; all existing trial checks remain.
+
+Historical coverage is read separately from the configured committed trigger base (or an explicit
+--base=FULL_COMMIT_SHA with shared storage enabled). If unavailable, it is reported as unavailable,
+not zero. The summary counts report source, reasons, observed usage/model and potential same-version
+model/category/complexity cohorts (distinct tasks). Historical shared reports are agent-reported;
+they do not reliably encode adapter identity, so do not infer per-provider success rates from them.
+Monitoring readiness is not established by counts: activation, exposure, timing, independent
+receipts and all existing cohort/quality guards remain required. No historical sample is required
+for the current-session preflight. Existing ordinary tasks can continue in manual mode.
 
 ## Adapter boundary
 

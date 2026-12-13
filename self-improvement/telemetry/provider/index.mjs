@@ -10,9 +10,12 @@ const adapters = Object.freeze({ codex: codexAdapter, claude: claudeAdapter });
 export function isReportMode(mode) {
   return mode === 'manual' || Object.hasOwn(adapters, mode);
 }
+export function detectedModes(env = process.env) {
+  return Object.keys(adapters).filter(name => adapters[name].sessionId(env));
+}
 export function resolveReportMode(mode = 'auto', env = process.env) {
   if (mode === 'auto') {
-    const matches = Object.keys(adapters).filter(name => adapters[name].sessionId(env));
+    const matches = detectedModes(env);
     // Ambiguous or unrecognized environment: quality-only report, never guess identity.
     return matches.length === 1 ? matches[0] : 'manual';
   }

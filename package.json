@@ -37,6 +37,7 @@
     "self-improvement/telemetry/codex.mjs",
     "self-improvement/telemetry/claude.mjs",
     "self-improvement/telemetry/stream.mjs",
+    "self-improvement/telemetry/health/index.mjs",
     "self-improvement/reporting/index.mjs",
     "self-improvement/reporting/schema.json",
     "self-improvement/reporting/report-v2/index.mjs",

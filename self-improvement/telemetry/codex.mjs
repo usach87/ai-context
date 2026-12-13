@@ -2,7 +2,8 @@ import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expandPath } from '../config.mjs';
-import { classify as classifyStream, firstLine, limits, markers, scanLines, unavailable as unknown } from './stream.mjs';
+import { classify as classifyStream, firstLine, limits, markers, scanLines, unavailable as unknown,
+  observeModel, modelObservation } from './stream.mjs';
 const fields = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 
 export function readSessionRecords(path) {
@@ -157,24 +158,27 @@ function findRoot(sessions, sessionId) {
   return names[0];
 }
 
-export function streamRootTrace(sessions, sessionId, marker = null) {
+export function streamRootTrace(sessions, sessionId, marker = null, { probe = false } = {}) {
   try {
     const name = findRoot(sessions, sessionId);
     const boundary = marker?.traceBytes ?? null;
     const events = [];
     const tail = { actions: [], models: [] };
+    const models = new Set();
     const scan = scanLines(join(sessions, name), { markers: rootMarkers, prefixAt: boundary, onLine: (line, offset) => {
       const record = JSON.parse(line);
       if (record.type === 'token_usage_record') {
         if (record.payload?.session_id === sessionId && record.payload?.thread_id === sessionId) { events.push(record); }
         return;
       }
+      if (probe && record.type === 'turn_context') { observeModel(models, record.payload?.model); }
       if (boundary === null || offset < boundary) { return; }
       if (record.type === 'turn_context') { tail.models.push(record); }
       if (record.type === 'response_item') { tail.actions.push(record); }
     } });
     return { name, bytes: scan.bytes, events, tail, boundary: { bytes: scan.bytes, prefix: scan.prefix },
-      prefixAtMarker: scan.prefixAt, telemetry: { status: 'observed', reason: null } };
+      prefixAtMarker: scan.prefixAt, telemetry: { status: 'observed', reason: null },
+      ...(probe ? { modelObservation: modelObservation(models) } : {}) };
   } catch (error) {
     return { events: [], tail: { actions: [], models: [] }, telemetry: unknown(classifyStream(error)) };
   }
@@ -227,7 +231,7 @@ export const codexAdapter = Object.freeze({
   open(root, config, sessionId) {
     const sessions = expandPath(config.telemetry?.codex?.sessionsPath ?? '~/.codex/sessions', root);
     return {
-      readRoot: marker => streamRootTrace(sessions, sessionId, marker),
+      readRoot: (marker, options) => streamRootTrace(sessions, sessionId, marker, options),
       collect: (marker, trace) => streamTaskTrace(sessions, sessionId, marker, trace),
       verified: (marker, trace) => trace.telemetry.status === 'observed' && Boolean(marker.tracePrefix) &&
         trace.prefixAtMarker === marker.tracePrefix,
