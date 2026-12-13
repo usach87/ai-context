@@ -35,6 +35,7 @@
     "self-improvement/storage/index.mjs",
     "self-improvement/telemetry/index.mjs",
     "self-improvement/telemetry/codex.mjs",
+    "self-improvement/telemetry/claude.mjs",
     "self-improvement/reporting/index.mjs",
     "self-improvement/reporting/schema.json",
     "self-improvement/reporting/report-v2/index.mjs",
@@ -90,7 +91,7 @@
     "self-improvement/interventions/README.ru.md"
   ],
   "scripts": {
-    "test": "node --test",
-    "test:e2e": "node --test --test-name-pattern='FULL E2E' self-improvement/activation/index.test.mjs"
+    "test": "node --import ./self-improvement/tests/isolate-agent-env.mjs --test",
+    "test:e2e": "node --import ./self-improvement/tests/isolate-agent-env.mjs --test --test-name-pattern='FULL E2E' self-improvement/activation/index.test.mjs"
   }
 }

@@ -22,7 +22,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   const home = join(dir, 'home');
   mkdirSync(home);
   const env = { ...process.env, HOME: home, npm_config_cache: join(dir, 'cache'), npm_config_offline: 'true' };
-  delete env.CODEX_SESSION_ID; delete env.CODEX_THREAD_ID;
+  delete env.CODEX_SESSION_ID; delete env.CODEX_THREAD_ID; delete env.CLAUDE_CODE_SESSION_ID;
   const exec = (command, args, cwd) => execFileSync(command, args, { cwd, env,
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const packed = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', dir], root))[0];
@@ -32,7 +32,7 @@ test('packed npm package installs, initializes safely, records local tasks, isol
   assert.ok(packed.files.some(file => file.path === 'self-improvement/README.ru.md'));
   for (const path of ['self-improvement/remote/index.mjs','self-improvement/remote/README.md',
     'self-improvement/remote/README.ru.md','examples/project-storage/ai-context-report.yml',
-    'self-improvement/telemetry/provider/index.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
+    'self-improvement/telemetry/provider/index.mjs','self-improvement/telemetry/claude.mjs','self-improvement/telemetry/README.md','self-improvement/telemetry/README.ru.md']) {
     assert.ok(packed.files.some(file => file.path === path), path);
   }
   for (const path of ['self-improvement/storage/project-storage.mjs', 'self-improvement/storage/project-records.mjs',

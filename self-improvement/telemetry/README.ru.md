@@ -12,14 +12,28 @@
 | auto (по умолчанию) | Одна распознанная поддерживаемая сессия; иначе manual | Наблюдаемая телеметрия или неизвестные данные |
 | manual | Явный выбор или fallback | Реальные результаты; session/model/usage null |
 | codex | Существующий явный режим адаптера | Codex JSONL при доступности |
+| claude | Явный режим или auto при CLAUDE_CODE_SESSION_ID | JSONL сессии Claude Code при доступности |
 
-Единственный реализованный интерактивный адаптер — Codex. Его опциональная настройка:
+Реализованы два интерактивных адаптера: Codex и Claude Code. Опциональная настройка Codex:
 `telemetry.codex.sessionsPath` (по умолчанию `~/.codex/sessions`), CODEX_SESSION_ID или
 CODEX_THREAD_ID (UUID). Новая конфигурация по умолчанию нейтральна:
 `"telemetry": {"enabled": true}`. Старые конфигурации и явный режим совместимы.
 telemetry.enabled=false отключает сбор токенов. Интерактивный режим по-прежнему требует
 идентичность сессии; не восстанавливать отсутствующую границу старта задним числом.
 Завершайте активные задачи перед обновлением версии пакета.
+
+Claude Code: CLAUDE_CODE_SESSION_ID (UUID, Claude Code выставляет его для инструмента Bash) и
+опциональный `telemetry.claude.projectsPath` (по умолчанию `~/.claude/projects`; задайте при изменённом
+CLAUDE_CONFIG_DIR). Корневая трасса — `<projectsPath>/<project>/<sessionId>.jsonl`, она должна быть
+единственной. Каждое API-сообщение учитывается один раз (Claude Code пишет запись на каждый блок
+контента с тем же message id); сообщения `<synthetic>` игнорируются. Соответствие полям:
+input_tokens = input + cache_creation_input + cache_read_input, cached_input_tokens = cache_read_input,
+reasoning_output_tokens = thinking-токены (часть output), total = input + output. Подагенты читаются
+из `<project>/<sessionId>/subagents/agent-<agentId>.jsonl` только если результат их запуска есть в
+корневой трассе после границы старта; старые sidechain-записи внутри корневого файла после границы
+тоже учитываются. Подагент, запущенный до старта, задаче не приписывается. Из действий сохраняются
+только имя инструмента и id вызова, без аргументов и результатов. Если заданы идентичности и Codex,
+и Claude Code, режим auto неоднозначен и переходит в manual.
 
 Обычный lifecycle и низкоуровневые report-команды работают без адаптера. При явном manual
 сохраняйте его в обеих командах report start/finish. Управляемый task фиксирует режим в run.

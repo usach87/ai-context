@@ -190,7 +190,7 @@ lifecycle, reports, storage, feedback and learning do not require a particular L
 Both `task start` and low-level `report start/finish` default to auto: use a recognized
 supported trace adapter, otherwise manual. Manual means unknown session/model/token usage,
 not a human-only task. Use explicit `--mode=manual` at both low-level boundaries if needed.
-Codex is the current optional interactive trace adapter, not a runtime dependency.
+Codex and Claude Code are the current optional interactive trace adapters, not runtime dependencies.
 Controlled evaluation still requires genuine independent comparable interactive trials and
 observed model evidence; agents without a compatible adapter cannot execute these trials.
 See [Telemetry adapters](self-improvement/telemetry/README.md) for the current boundary and limitations.

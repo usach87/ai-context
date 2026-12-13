@@ -56,6 +56,9 @@ export function validateConfig(config) {
   if (config.telemetry?.codex && typeof config.telemetry.codex.sessionsPath !== 'string') {
     throw Error('Invalid telemetry.codex.sessionsPath');
   }
+  if (config.telemetry?.claude && typeof config.telemetry.claude.projectsPath !== 'string') {
+    throw Error('Invalid telemetry.claude.projectsPath');
+  }
   if (config.feedback !== undefined && (!config.feedback || typeof config.feedback !== 'object' ||
       Array.isArray(config.feedback) || Object.keys(config.feedback).some(key => key !== 'autoSync') ||
       typeof config.feedback.autoSync !== 'boolean' ||
