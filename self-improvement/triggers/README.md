@@ -96,11 +96,23 @@ npx --no-install ai-context storage export --artifact=learning/retrospectives/RE
 ```
 
 Preview and export referenced proposals **before** the retrospective. Review the
-diff, then include it in the project's ordinary retrospective PR. The owner must
-define any feedback/retrospective-only PR exemption from the per-PR report check,
-or include the real task report for the retrospective task. Never fabricate one.
-No automatic commit/push/merge. Retrospectives and proposals are sanitized reported
-claims, not trusted gate evidence or human approval.
+diff, then include it in the project's ordinary retrospective PR. For projects
+requiring a new bound report on every PR, use the local managed task lifecycle:
+start before analysis, record the actual criteria and results, preview/export and
+validate the report against the real PR base. Keep the committed non-evidence tree
+clean and unchanged; its existing tree hash is sufficient for code binding.
+Commit the reviewed snapshot recipe, proposals (if any), retrospective and report,
+then run the same strict storage validation as CI:
+```sh
+npx --no-install ai-context storage validate --committed --base=BASE_SHA --head=HEAD_SHA --require-report --require-bound-report
+```
+For an already-open PR with no report, resume a real active run or start a new
+verification/publication task and report only its actual work. Do not backdate,
+invent a report, introduce dummy code changes or use the remote report protocol
+for evidence-only work. Any different consumer policy requires explicit owner
+approval; do not disable checks to fix a failed PR. No automatic commit/push/merge.
+Retrospectives and proposals are sanitized reported claims, not trusted gate
+evidence or human approval. See the installed learning-agent and task-reporting skills.
 
 Only committed retrospectives on the configured base suppress evidence.
 Coverage is the exact included run and feedback references, not all reports in
