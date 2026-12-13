@@ -5,6 +5,7 @@ import { asStorage } from '../storage/index.mjs';
 import { archivePattern, parseTaskKey } from '../identity.mjs';
 import { posix } from 'node:path';
 const { join } = posix;
+import { normalizeFeedback } from '../feedback/normalize/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
@@ -114,7 +115,7 @@ function numericStats(runs, field) {
 export function buildSnapshot(state, limit = 20, shared = null) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) { throw Error('Limit must be between 1 and 50'); }
   const { reports, legacy } = shared ?? readReports(state);
-  const feedback = shared?.feedback ?? readFeedback(state);
+  const feedback = normalizeFeedback(shared?.feedback ?? readFeedback(state));
   if (!shared?.preserveOrder) { reports.sort((a, b) => Date.parse(b.report.recordedAt) - Date.parse(a.report.recordedAt) ||
     runRef(a.report).localeCompare(runRef(b.report))); }
   const allRefs = new Set(reports.map(({ report }) => runRef(report)));

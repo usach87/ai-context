@@ -3,6 +3,7 @@ import { readCommittedRecords } from '../triggers/base.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { hash } from '../learning/index.mjs';
+import { sharedFeedback } from '../feedback/normalize/index.mjs';
 import { json } from '../storage/project-records.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
@@ -61,13 +62,13 @@ export function sharedEvidence(cwd,config,source,context) {
       try { belongs = ancestor(cwd,report.configuration?.baseCommit,commit); } catch { /* missing task base is unknown exposure */ }
       if (!belongs) { excluded.sourceAncestry++; continue; }
       results.push({ report, reportSha256: hash(json(entry)) });
-    } else if (entry.kind === 'feedback') {
-      const event = entry.record;
-      // New shared GitHub observations must be bound to the original report/code by Project Storage.
-      if (event.source === 'github' && (!event.data?.pr?.reportChecksum ||
-          event.data.pr.repository !== config.github?.repository)) { excluded.unboundGithubFeedback++; continue; }
-      feedback.push(event);
     }
+  }
+  for (const event of sharedFeedback(records)) {
+    // All projected links have been validated by readCommittedRecords.
+    if (event.source === 'github' && (!event.data?.pr?.reportChecksum ||
+        event.data.pr.repository !== config.github?.repository)) { excluded.unboundGithubFeedback++; continue; }
+    feedback.push(event);
   }
   return { commit, results, feedback, legacy: 0, excluded };
 }

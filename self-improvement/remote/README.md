@@ -114,8 +114,7 @@ branch, stop on conflicts; never add a separate feedback-only PR. If a red CI ha
 the task, preserve its event in that same PR, independently of this merged-history scan.
 Do not add another commit solely for the final green CI. Subsequent reconciliation will find it.
 Reconciliation compares against committed base only; evidence in an open PR remains unmerged
-until reviewed merge. The same run ID/attempt/report produces exactly the same event bytes as
-v0.4.10. Legacy snapshot feedback is not proof of attempt completeness.
+until reviewed merge. Before v0.6.0, the same run ID/attempt/report reproduced the v0.4.10 record bytes. Legacy snapshot feedback is not proof of attempt completeness.
 
 Trigger readiness remains based only on merged evidence and is not an assurance of complete
 CI coverage. Review reported gaps and import recoverable evidence before confirming Learning
@@ -124,3 +123,12 @@ Agent; the existing explicit confirmation and independent gates are unchanged.
 ## Human Intervention Tracking (v0.4.12)
 
 See [the tracking contract](../interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.
+
+## PR-level Feedback v0.6.0
+
+The trusted CI collector emits one schemaVersion 2 artifact per exact PR/head/run/attempt, with all
+report bindings in data.reports. Check every parent issue/runId/checksum/codeTreeHash, not just one.
+Compare projected links with existing v1/v2 feedback; skip already covered observations. Reconciliation
+recognizes both versions and waits for all parents before import. Legacy artifacts remain immutable.
+Update the consumer and trusted default branch before importing v2. Workflow/envelope names unchanged.
+See [Feedback Lifecycle](../feedback/README.md).

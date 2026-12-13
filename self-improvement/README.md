@@ -454,3 +454,8 @@ Read-only bounded CI attempt inventory and exact canonical backfill compare agai
 ## Human Intervention Tracking (v0.4.12)
 
 See [the tracking contract](interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.
+
+### PR-level Feedback v0.6.0
+
+See [Feedback Lifecycle](feedback/README.md) for shared GitHub observations, v1/v2 normalization,
+per-run retrospective coverage and compatibility. Upgrade readers before exporting v2.

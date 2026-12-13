@@ -93,3 +93,8 @@ less rework, fewer unnecessary interventions, clearer instructions and better wo
 A useful improvement need not save tokens. Token observations are secondary and may be missing
 or incomplete. Do not reject a justified proposal solely because token data is unavailable or cost
 may increase. Describe any observed trade-off; prefer real evidence over invented metrics.
+
+PR-level Feedback v2 is normalized to per-run links in snapshots. Cite the displayed logical refs,
+not the physical grouped file ID. Several linked runs can reflect one CI attempt; do not treat them
+as independent CI incidents. Partial retrospective coverage closes only included links. Legacy and
+v2 overlap is deduplicated; reported feedback counts may represent logical links rather than files.

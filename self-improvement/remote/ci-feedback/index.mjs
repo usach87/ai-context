@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { feedbackId, groupFeedback, reportBinding } from '../../feedback/normalize/index.mjs';
 import { blobSha, treeHash } from '../../feedback/code-evidence.mjs';
-import { createRecord, digest, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../../storage/project-records.mjs';
+import { createRecord, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../../storage/project-records.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
 const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;
@@ -131,18 +132,13 @@ export function collectCiAttempt({config}, repository, runId, attempt, api = git
   if (!entries.length) return {...result,pr,status:'NO_BOUND_REPORT'};
   const {status,observedAt,checks} = normalizedJobs(listPages(api,endpoint+'/jobs','jobs'),run,config.github.requiredJobs);
   if (status==='unknown') return {...result,pr,status:'UNVERIFIED_REQUIRED_JOBS'};
-  for (const parent of entries) {
-    const {issue,runId:taskRunId} = parent.record;
-    const payload = {schemaVersion:1,issue,runId:taskRunId,type:'ci',source:'github',status,observedAt,
-      data:{pr:{number:pr,headSha:run.head_sha,repository,codeTreeHash,reportChecksum:parent.checksum},
-        checks,ciRun:{id:runId,attempt,workflow:run.path}}};
-    // Deterministic identity and bytes, even on replay after a newer attempt/PR head.
-    const normalized = createRecord(config.projectId,'feedback',{...payload,id:'0'.repeat(64),recordedAt:observedAt}).entry.record;
-    const {id:unused,recordedAt,...canonical} = normalized;
-    const item = createRecord(config.projectId,'feedback',{...normalized,id:digest(JSON.stringify(canonical))});
-    validateRetrospectiveLinks(new Map([['parent',parent],[item.key,item.entry]]));
-    result.artifacts.push({path:'.ai-context/'+item.key,checksum:item.entry.checksum,content:item.content});
-  }
+  const payload = groupFeedback({type:'ci',status,observedAt,
+    data:{pr:{number:pr,headSha:run.head_sha,repository},checks,ciRun:{id:runId,attempt,workflow:run.path}}},
+    entries.map(reportBinding));
+  const normalized = createRecord(config.projectId,'feedback',{...payload,id:'0'.repeat(64),recordedAt:observedAt}).entry.record;
+  const item = createRecord(config.projectId,'feedback',{...normalized,id:feedbackId(normalized)});
+  validateRetrospectiveLinks(new Map([...entries.map(parent=>['reports/run-'+parent.record.runId+'.json',parent]),[item.key,item.entry]]));
+  result.artifacts.push({path:'.ai-context/'+item.key,checksum:item.entry.checksum,content:item.content});
   result.artifacts.sort((a,b)=>a.path.localeCompare(b.path));
   return {...result,pr,status:'COLLECTED',ciStatus:status};
 }

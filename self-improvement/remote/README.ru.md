@@ -149,3 +149,11 @@ READY по-прежнему считается только по merged evidence
 ## Human Intervention Tracking (v0.4.12)
 
 [Контракт учёта вмешательств](../interventions/README.ru.md): реальные корректирующие события, полнота, стабильные ID и историческая сверка без перезаписи отчётов.
+
+## PR-level Feedback v0.6.0
+
+Доверенный CI collector создаёт один артефакт schemaVersion 2 на точный PR/head/run/attempt,
+со всеми связями в data.reports. Сверяйте каждый issue/runId/checksum/codeTreeHash, не один отчёт.
+Reconciliation учитывает обе версии, ждёт всех родителей и не переимпортирует эквивалентные v1.
+Старые артефакты остаются неизменными. Перед импортом v2 обновите пакет в доверенной default branch.
+Имена workflow/envelope не меняются. [Feedback Lifecycle](../feedback/README.ru.md).

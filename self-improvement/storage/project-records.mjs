@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { taskKey } from '../identity.mjs';
+import { feedbackId, feedbackLinks, observationKey } from '../feedback/normalize/index.mjs';
 import { normalizeOutcome, normalizeTask } from '../reporting/report-v2/index.mjs';
 import { normalizeTracking, trackingFor, eventKey } from '../interventions/index.mjs';
 
@@ -149,7 +150,29 @@ const feedbackTypes = {
   'pr-state': ['open', 'closed', 'merged'], ci: ['passed', 'failed', 'pending', 'unknown'],
   review: ['approved', 'changes_requested', 'review_required', 'unknown'],
 };
+function feedbackV2(value) {
+  const type = choice('ci', 'pr-state', 'review')(value.type);
+  const scope = choice('pr')(value.scope), source = choice('github')(value.source);
+  const status = choice(...feedbackTypes[type])(value.status);
+  const pr = fields({ number: count, headSha: sha, repository: pattern(/^[\w.-]+\/[\w.-]+$/) })(value.data?.pr);
+  if (!pr.number) throw Error('Invalid bound PR number');
+  const reports = list(fields({ issue, runId, codeTreeHash: hex, reportChecksum: hex }), 200)(value.data.reports)
+    .sort((a,b) => a.runId.localeCompare(b.runId));
+  if (!reports.length || new Set(reports.map(item => item.runId)).size !== reports.length ||
+      new Set(reports.map(item => item.codeTreeHash)).size !== 1) {
+    throw Error('Invalid shared feedback report bindings');
+  }
+  // Reuse the exact v1 observation validator; keep its canonical field order.
+  const first = reports[0];
+  const observation = feedback({ ...value, schemaVersion: 1, issue: first.issue, runId: first.runId,
+    data: { ...value.data, pr: { ...pr, codeTreeHash: first.codeTreeHash, reportChecksum: first.reportChecksum } } });
+  const { pr: unused, ...rest } = observation.data;
+  return { schemaVersion: 2, id: hex(value.id), scope, type, source, status,
+    observedAt: observation.observedAt, recordedAt: observation.recordedAt,
+    data: { pr, reports, ...rest } };
+}
 function feedback(value) {
+  if (value.schemaVersion === 2) return feedbackV2(value);
   const type = choice(...Object.keys(feedbackTypes))(value.type);
   const github = ['pr-state', 'ci', 'review'].includes(type);
   const source = choice(...(github ? ['github'] : type === 'user-feedback' ? ['user'] :
@@ -299,13 +322,39 @@ export function validateRetrospectiveLinks(records) {
   const ref = record => 'run:' + record.issue + ':' + record.runId;
   for (const { kind, record } of records.values()) {
     if (kind === 'report') { runs.add(ref(record)); }
-    else if (kind === 'feedback') { feedback.set('feedback:' + record.id, ref(record)); }
+    else if (kind === 'feedback' && record.schemaVersion === 2 && feedbackId(record) !== record.id) {
+      throw Error('Invalid PR-level feedback identity');
+    }
     else if (kind === 'proposal') { proposals.set(record.proposalId, record.snapshotId); }
     else if (kind === 'retrospective') { retrospectives.push(record); }
   }
   for (const entry of records.values()) {
     if (entry.kind === 'report') { reportEntries.set(ref(entry.record), entry); }
-    if (entry.kind === 'feedback' && entry.record.data?.pr?.reportChecksum) { boundFeedback.push(entry.record); }
+  }
+  const exactAttempts = new Map(), groupedObservations = new Map();
+  for (const {kind, record} of records.values()) {
+    if (kind !== 'feedback') continue;
+    if (record.schemaVersion === 2) {
+      const identity = observationKey(record);
+      const prior = groupedObservations.get(identity);
+      if (prior && prior !== record.id) throw Error('Conflicting PR-level observation bindings');
+      groupedObservations.set(identity, record.id);
+    }
+    for (const link of feedbackLinks(record)) {
+      const key = 'feedback:' + link.id;
+      if (feedback.has(key) && feedback.get(key) !== ref(link)) throw Error('Conflicting feedback identity');
+      feedback.set(key, ref(link));
+      if (link.data?.pr?.reportChecksum) boundFeedback.push(link);
+      if (link.data?.ciRun) {
+        const {pr, ciRun, checks} = link.data;
+        const identity = JSON.stringify([pr.repository, ciRun.workflow, ciRun.id, ciRun.attempt]);
+        const value = JSON.stringify([pr.number, pr.headSha, link.status, link.observedAt, checks]);
+        if (exactAttempts.has(identity) && exactAttempts.get(identity) !== value) {
+          throw Error('Conflicting exact CI attempt observation');
+        }
+        exactAttempts.set(identity, value);
+      }
+    }
   }
   for (const record of boundFeedback) {
     const pr = record.data.pr;
@@ -313,6 +362,9 @@ export function validateRetrospectiveLinks(records) {
     const { id, recordedAt, ...payload } = record;
     if (parent?.checksum !== pr.reportChecksum || parent.record.codeEvidence?.treeHash !== pr.codeTreeHash ||
         digest(JSON.stringify(payload)) !== id) { throw Error('Invalid shared feedback binding'); }
+    if (parent.record.remote && (parent.record.remote.repository !== pr.repository || parent.record.remote.pr !== pr.number)) {
+      throw Error('Remote report PR mismatch');
+    }
     const target = pr.repository + '#' + pr.number;
     if (boundPrs.has(record.runId) && boundPrs.get(record.runId) !== target) { throw Error('Conflicting shared PR binding'); }
     boundPrs.set(record.runId, target);

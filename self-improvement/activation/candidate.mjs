@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readBaselineConfig } from '../config.mjs';
 import { localTree, treeHash, isEvidencePath } from '../feedback/code-evidence.mjs';
+import { feedbackLinks } from '../feedback/normalize/index.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
@@ -79,9 +80,10 @@ export function validateCandidate(cwd, baseline, head, target, { restoreFrom } =
       }
       reports.push({ runId: r.runId, checksum: entry.checksum, path });
     } else {
-      const r = entry.record;
-      const prior = previous.get('reports/run-' + r.runId + '.json');
-      if (!prior || prior.record.issue !== r.issue) { throw Error('Candidate feedback must refer to a previously committed task'); }
+      for (const r of feedbackLinks(entry.record)) {
+        const prior = previous.get('reports/run-' + r.runId + '.json');
+        if (!prior || prior.record.issue !== r.issue) { throw Error('Candidate feedback must refer to a previously committed task'); }
+      }
     }
   }
   if (reports.length !== 1) { throw Error('Candidate requires exactly one new bound preparation report'); }
