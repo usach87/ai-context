@@ -1,6 +1,6 @@
 {
   "name": "ai-context",
-  "version": "0.4.14",
+  "version": "0.5.0",
   "description": "Lightweight project context and controlled self-improvement for AI agents",
   "license": "MIT",
   "type": "module",
@@ -36,6 +36,7 @@
     "self-improvement/telemetry/index.mjs",
     "self-improvement/telemetry/codex.mjs",
     "self-improvement/telemetry/claude.mjs",
+    "self-improvement/telemetry/stream.mjs",
     "self-improvement/reporting/index.mjs",
     "self-improvement/reporting/schema.json",
     "self-improvement/reporting/report-v2/index.mjs",
