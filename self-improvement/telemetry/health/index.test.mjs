@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probeSession, telemetryHealth, summarizeReports } from './index.mjs';
 import { version } from '../../version.mjs';
+import { ProjectStorage } from '../../storage/project-storage.mjs';
+import { createRecord } from '../../storage/project-records.mjs';
 
 const sid = '11111111-1111-4111-8111-111111111111';
 const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
@@ -149,4 +151,47 @@ test('CLI health is read-only and require-ready fails only on session readiness'
   assert.equal(run(codexEnv, '--mode=manual', '--mode=codex').status, 1);
   assert.equal(existsSync(f.config.storage.local.path), false);
   assert.equal(existsSync(join(f.root, '.ai-context')), false);
+});
+
+test('historical health reads only committed evidence from configured or explicit base', t => {
+  const f = fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  f.config.storage.project = { enabled: true, acknowledgeGitHistory: true };
+  f.config.selfImprovement = { triggers: { enabled: true, baseRef: 'refs/heads/main' } };
+  writeFileSync(join(f.root, 'ai-context.config.json'), line(f.config));
+  const storage = new ProjectStorage(f);
+  storage.init();
+  const report = id => createRecord('fixture', 'report', {
+    schemaVersion: 2, issue: 'task-sample', runId: id, summary: 'Reviewed fixture evidence',
+    status: 'completed', recordedAt: '2026-01-02T00:00:00.000Z',
+    startedAt: '2026-01-01T00:00:00.000Z', source: 'manual',
+    task: { category: 'maintenance', complexity: 'small',
+      acceptanceCriteria: [{ id: 'check', description: 'Fixture check passes' }] },
+    configuration: { baseCommit: null, instructionsHash: null, model: null, aiContextVersion: version },
+    usage: null, usageByRole: { root: null, subagents: null },
+    telemetry: { status: 'unavailable', reason: 'manual-mode' },
+    outcome: { verificationStatus: 'passed', criteria: [{ id: 'check', status: 'passed', source: 'test',
+      evidence: 'Fixture check passed' }], criteriaMet: 1, criteriaTotal: 1, revisionCount: 0,
+      humanInterventions: null, unresolvedFindings: 0 },
+    delegations: [], findings: [], checks: [], decisions: [],
+  });
+  storage.write([report(sid)]);
+  git('add', '.'); git('commit', '-qm', 'Committed evidence');
+  const base = git('rev-parse', 'HEAD');
+  storage.write([report('22222222-2222-4222-8222-222222222222')]);
+  const statusBefore = git('status', '--porcelain', '--untracked-files=all');
+  const result = telemetryHealth(f, { env: {} });
+  assert.equal(result.history.status, 'AVAILABLE');
+  assert.equal(result.history.baseCommit, base);
+  assert.equal(result.history.reports, 1, 'uncommitted reports do not count');
+  assert.equal(result.history.knownUsage, 0);
+  assert.equal(result.history.byReason['manual-mode'], 1);
+  assert.deepEqual(telemetryHealth(f, { env: {}, base }).history, result.history);
+  assert.equal(telemetryHealth(f, { env: {}, base: 'f'.repeat(40) }).history.status, 'UNAVAILABLE');
+  assert.equal(git('status', '--porcelain', '--untracked-files=all'), statusBefore);
+  assert.equal(existsSync(f.config.storage.local.path), false);
 });
