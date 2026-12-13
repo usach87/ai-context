@@ -25,6 +25,12 @@ field if the journal is partial; recorded events remain partial. Use "partial" i
 incomplete. Complete derives humanInterventions from distinct events (including zero); partial
 keeps it null. If no structured observation exists, legacy scalar reporting remains compatible.
 
+Since v0.5.1 `task finish` returns advisory `warnings` (never stored in the report and never blocking):
+`intervention-tracking-missing` when neither the journal, outcome.interventionTracking nor the legacy
+humanInterventions scalar is supplied, and `owner-finding-without-intervention` when a finding with
+role owner or user has no event. Review them before preview; approvals, option choices, new scope and
+a change of the owner's own earlier preference without an agent error remain non-interventions.
+
 Remote agents keep the same event list in their task context and send interventionTracking in
 details.outcome of the existing /ai-context report request. No new workflow or LLM call. This
 requires the installed trusted default-branch version to support the field. The runner validates

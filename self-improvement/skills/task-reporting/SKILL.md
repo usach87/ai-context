@@ -31,7 +31,9 @@ No supported trace adapter is required for an ordinary local task.
 2. Execute the task and actual checks under the project instructions. Record corrective user events as they occur with
    `task intervention --run-id=RUN_ID --event=/tmp/intervention.json` (local CLI). See the installed
    self-improvement/interventions/README.md for the stable opaque event ID and category contract.
-   Do not count new requirements, approvals, merges or autonomous fixes. At finish declare complete
+   Do not count new requirements, approvals, merges or autonomous fixes. Task finish prints advisory
+   `warnings` when intervention tracking is missing or an owner/user finding has no event; resolve or
+   consciously accept them before preview. At finish declare complete
    coverage only if the entire run was observed; otherwise leave partial/null. Remote agents carry
    the same sanitized event list in details.outcome.interventionTracking of the report request.
    Import known historical interventions as append-only feedback, never rewrite reports. Keep local working drafts
