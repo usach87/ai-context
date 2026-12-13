@@ -76,3 +76,16 @@ export function firstLine(path, maxBytes = 1024 * 1024) {
 }
 
 export const markers = (...values) => values.map(value => Buffer.from(value));
+
+// Bounded model identity observation for read-only health probes. Do not retain arbitrary
+// trace text or confuse a mixed historical session with a single task's model.
+export function observeModel(models, value) {
+  if (typeof value !== 'string' || !value.trim() || models.size >= 2) { return; }
+  models.add(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(value) ? value : null);
+}
+export function modelObservation(models) {
+  if (models.size !== 1 || models.has(null)) {
+    return { status: models.has(null) ? 'invalid' : models.size ? 'mixed' : 'missing', value: null };
+  }
+  return { status: 'observed', value: [...models][0] };
+}

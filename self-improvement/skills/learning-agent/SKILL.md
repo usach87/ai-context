@@ -49,6 +49,11 @@ retrospective, not a mandatory extra model call after each task.
    `npx --no-install ai-context learning propose --snapshot=SNAPSHOT_ID --proposal=/tmp/learning-proposal.json`.
    Remove temporary drafts when done. Do not invent evidence or write empty proposals.
 6. Summarize coverage, unknowns, observed patterns, counterexamples and saved proposal IDs.
+   Also check infrastructure readiness via the installed read-only `telemetry health` command.
+   Distinguish current-session readiness from historical model/token coverage, report any missing
+   evidence or repeated adapter failures as explicit infrastructure blockers for Evaluation/Monitoring.
+   A manual coordinator's probe is not evidence that an interactive worker is unavailable. Do not
+   invent successful telemetry or generate a proposal outside the selected evidence merely to fix a blocker.
    For a trigger-backed retrospective only, after actually reviewing the full selected snapshot,
    create a sanitized result JSON outside Git with outcome NO_PROPOSALS or PROPOSALS, summary,
    and proposalIds (empty for NO_PROPOSALS). Run `npx --no-install ai-context trigger record

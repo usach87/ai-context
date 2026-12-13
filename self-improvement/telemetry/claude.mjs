@@ -4,7 +4,7 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expandPath } from '../config.mjs';
-import { classify, limits, markers, scanLines, unavailable as unknown } from './stream.mjs';
+import { classify, limits, markers, scanLines, unavailable as unknown, observeModel, modelObservation } from './stream.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const agentIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
@@ -109,20 +109,25 @@ function findSessionFile(projects, sessionId) {
 const rootMarkers = markers('"type":"assistant"', '"agentId"');
 const childMarkers = markers('"type":"assistant"');
 
-export function readRootTrace(projects, sessionId, marker = null) {
+export function readRootTrace(projects, sessionId, marker = null, { probe = false } = {}) {
   try {
     const name = findSessionFile(projects, sessionId);
     const boundary = marker?.traceBytes ?? null;
     const usageRecords = [];
     const tail = [];
+    const models = new Set();
     const scan = scanLines(join(projects, name), { markers: rootMarkers, prefixAt: boundary, onLine: (line, offset) => {
       const record = JSON.parse(line);
-      if (isUsageRecord(record)) { usageRecords.push(record); }
+      if (isUsageRecord(record)) {
+        usageRecords.push(record);
+        if (probe && !record.isSidechain && record.sessionId === sessionId) { observeModel(models, record.message.model); }
+      }
       if (boundary !== null && offset >= boundary) { tail.push(record); }
     } });
     return { name, bytes: scan.bytes, events: messageEvents(usageRecords, { sessionId, sidechain: false }), tail,
       boundary: { bytes: scan.bytes, prefix: scan.prefix }, prefixAtMarker: scan.prefixAt,
-      telemetry: { status: 'observed', reason: null } };
+      telemetry: { status: 'observed', reason: null },
+      ...(probe ? { modelObservation: modelObservation(models) } : {}) };
   } catch (error) {
     return { events: [], tail: [], telemetry: unknown(classify(error)) };
   }
@@ -167,7 +172,7 @@ export const claudeAdapter = Object.freeze({
   open(root, config, sessionId) {
     const projects = expandPath(config.telemetry?.claude?.projectsPath ?? '~/.claude/projects', root);
     return {
-      readRoot: marker => readRootTrace(projects, sessionId, marker),
+      readRoot: (marker, options) => readRootTrace(projects, sessionId, marker, options),
       collect: (marker, trace) => collectTaskTrace(projects, sessionId, marker, trace),
       verified: (marker, trace) => trace.telemetry.status === 'observed' && Boolean(marker.tracePrefix) &&
         trace.prefixAtMarker === marker.tracePrefix,
