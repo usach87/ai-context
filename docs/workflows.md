@@ -66,3 +66,10 @@ Golden example: `[path]`
 ## Module and test layout
 
 In this repository, a same-stem implementation/test pair belongs to a named directory (`feature/index.mjs` and `feature/index.test.mjs`), rather than sibling `feature.mjs` and `feature.test.mjs`. Leave standalone files and existing index pairs as they are. Preserve public entry points; update imports, documentation, package entries and recursive test discovery together. Run `npm test` and `npm pack --dry-run` before publishing.
+
+## Documentation changes
+
+1. Identify the canonical owner of the current contract (module guide, skill or global rule).
+2. Update that section and its EN/RU counterpart; link from overviews rather than duplicating details.
+3. Record release changes in CHANGELOG.md, not versioned README chapters. Keep migration and compatibility constraints where needed.
+4. Check commands against source, remove stale links and verify npm package contents. Do not change runtime behavior in documentation-only work.

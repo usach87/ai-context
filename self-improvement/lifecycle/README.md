@@ -1,4 +1,4 @@
-# Lifecycle Manager v0.3.0
+# Lifecycle Manager
 
 A synchronous local orchestrator for ordinary tasks. No LLM client, background process,
 scheduler, hooks, external storage API, automatic Git mutation or instruction updates.
@@ -10,8 +10,7 @@ invoke `ai-context skill task-reporting` and use the same task CLI without expor
 
 ## Upgrade and usage
 
-Finish outstanding tasks before upgrading. Pin a reviewed commit or (once created)
-v0.3.0 tag. Re-run explicit init if needed; it preserves existing instructions.
+Finish outstanding tasks before upgrading. Pin a reviewed commit or published release tag. Re-run explicit init if needed; it preserves existing instructions.
 Start in the intended named branch/worktree before doing work. Shared tasks require
 the already-initialized .ai-context manifest. Use an explicit task ID or Issue.
 
@@ -91,8 +90,8 @@ load historical context, start a learning cycle, apply proposals, or alter AGENT
 during tasks. Feedback/learning/review/evaluation/activation/monitoring retain their
 existing commands and independent gates.
 
-Since v0.4.1 task start defaults to auto (manual without a recognized supported trace session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.
+task start defaults to auto (manual without a recognized supported trace session). Trace read errors no longer block quality reports: usage is null with a telemetry reason. Observed counts are best-effort, not complete cost. Disable capture with telemetry.enabled=false. Session identity checks still apply.
 
-With v0.4.2, commit reviewed non-evidence changes before finish to capture codeEvidence. Optional shared feedback sync at task start and after PR checks: see [Feedback Lifecycle](../feedback/README.md).
+Commit reviewed non-evidence changes before finish to capture codeEvidence. Optional shared feedback sync at task start and after PR checks: see [Feedback Lifecycle](../feedback/README.md).
 
 Local Agent is selected by access to a trusted Git/Node.js checkout, not LLM vendor. An ordinary lifecycle does not require an adapter. [Details](../telemetry/README.md).

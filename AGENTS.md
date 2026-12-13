@@ -99,3 +99,7 @@ Select workflows by available capabilities, not the agent vendor. Keep canonical
 ## Module layout
 
 When a module has a same-stem test file, colocate both in a named module directory: `feature.mjs` + `feature.test.mjs` become `feature/index.mjs` + `feature/index.test.mjs`. Apply the same convention to new modules and their colocated tests. Existing `index.mjs` + `index.test.mjs` pairs already follow it; standalone files need no extra directory. Keep public package entry points stable. When moving a module, update relative imports, documentation links, package file entries and test discovery; verify the full suite and `npm pack --dry-run`. Do not change behavior as part of a layout-only move.
+
+## Documentation lifecycle
+
+README and module guides describe current behavior, not a release-by-release timeline. Update the owning section instead of appending release-specific sections. Keep historical changes in CHANGELOG.md and release notes; retain version references only for compatibility, migrations, frozen evidence or explicit dependency pins. Keep EN/RU guides aligned, remove stale commands and limits, and check relative links after heading or path changes. Load release history only when needed. Preserve the reusable template placeholders when editing distributed templates.

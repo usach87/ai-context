@@ -1,8 +1,8 @@
-# Feedback Lifecycle v0.4.2
+# Feedback Lifecycle
 
 The goal is better future tasks, not token savings. Collect actual post-task observations without
 additional LLM calls, hooks, daemons, or GitHub writes. Existing local feedback commands still work.
-The new shared path does not require original local task archives or import shared reports into
+The shared path does not require original local task archives or import shared reports into
 trusted local evidence. All artifacts remain reported evidence, not authorization.
 
 ## Bind the code
@@ -25,7 +25,7 @@ npx --no-install ai-context storage validate --committed --base=BASE_SHA --head=
 At least one newly added report must match the exact head code tree and bytes; historical reports
 may describe earlier runs. Do not pass the synthetic merge commit as head. This validates binding,
 not authenticity or completeness of quality claims. Existing --require-report remains supported.
-Since v0.4.3 activation/rollback candidates support this gate through the exact two-commit contract; see [Activation](../activation/README.md).
+Activation/rollback candidates support this gate through the exact two-commit contract; see [Activation](../activation/README.md).
 
 ## Collect and publish
 
@@ -53,7 +53,7 @@ writes only canonical feedback files into the current project's .ai-context/, ne
 Use a normal reviewed PR (usually the next task) to publish; shared history is append-only.
 Missing/changed heads or unreadable GitHub data never become passed checks. Merged is not user acceptance.
 The current report must exist in Project Storage (including in a fresh clone after merge).
-A report from an unmerged PR not available locally is skipped. Independent clones on one machine
+If a matching report from an unmerged PR is unavailable locally, collection defers the incomplete group. Independent clones on one machine
 still need separate local state paths.
 
 Explicit user or reviewer feedback without local archive:
@@ -78,13 +78,13 @@ Stable normalized observation IDs deduplicate repeated captures across devices a
 Concurrent unmerged captures of the same observation may differ by actual recordedAt; resolve by
 retaining the first reviewed version, never overwrite merged history. There is no distributed lock.
 Trigger Engine sees only feedback merged into its configured base, so newly exported feedback
-in the next task PR is not visible to triggers until merge. Monitoring reads committed shared evidence since v0.4.6; see [guide](../monitoring/README.md).
+in the next task PR is not visible to triggers until merge. Monitoring reads committed shared evidence; see [guide](../monitoring/README.md).
 
 Quality and security gates are unchanged; no automatic learning, acceptance, activation or rollback.
 
-## PR-level shared Feedback (v0.6.0)
+## PR-level shared Feedback
 
-Shared GitHub observations (CI, PR state, review) now use record schemaVersion 2 and scope pr.
+Shared GitHub observations (CI, PR state, review) use record schemaVersion 2 and scope pr.
 The Project Storage envelope remains version 1. data.pr contains repository, number and headSha;
 data.reports contains all verified issue/runId/reportChecksum/codeTreeHash bindings for that exact head.
 One sanitized observation is written once, not once per task report. CI run/attempt provenance is

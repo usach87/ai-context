@@ -1,0 +1,98 @@
+# Changelog
+
+This is a summary of notable changes reconstructed from the repository's merge history.
+Version labels describe the implementation milestones or Git tags, not npm Registry releases.
+For exact historical contracts, use the documentation at the reviewed commit or tag.
+See [GitHub Releases](https://github.com/usach87/ai-context/releases) for published release metadata.
+
+## Unreleased
+
+- Reorganize English and Russian documentation by current capability rather than release sequence.
+- Centralize historical changes here; document the documentation lifecycle in AGENTS.md.
+- Correct stale installation, telemetry and Feedback guidance; include this changelog in package contents.
+
+## 0.6.0 — [PR #24](https://github.com/usach87/ai-context/pull/24)
+
+- PR-level Feedback v2, per-run normalization, deduplication and exact-attempt reconciliation.
+- Preserve immutable v1 records, evidence references, partial retrospective coverage and compatible learning snapshots.
+- Upgrade consumers and trusted runners before writing v2.
+
+## 0.5.1 — [PR #21](https://github.com/usach87/ai-context/pull/21), [PR #22](https://github.com/usach87/ai-context/pull/22)
+
+- Read-only telemetry health check, historical coverage and evaluation preflight.
+- Advisory finish warnings for missing intervention tracking.
+
+## 0.5.0 — [PR #20](https://github.com/usach87/ai-context/pull/20)
+
+- Stream trace records, validate complete-line boundaries and byte-prefix integrity, and replace whole-file size limits with bounded streaming guards.
+
+## 0.4.14 — [PR #18](https://github.com/usach87/ai-context/pull/18), [PR #19](https://github.com/usach87/ai-context/pull/19)
+
+- Claude Code telemetry adapter and vendor-neutral provider selection.
+- Align package version with the release tag.
+
+## 0.4.13 tag — [PR #17](https://github.com/usach87/ai-context/pull/17)
+
+- Require real bound task reporting for retrospective publication.
+- Historical tag/package discrepancy: this tag retains package version 0.4.12.
+
+## 0.4.12 — [PR #16](https://github.com/usach87/ai-context/pull/16)
+
+- Human Intervention Tracking, explicit coverage, stable event IDs and append-only historical feedback.
+- Colocate matching module and test files in named directories; discover nested tests.
+
+## 0.4.11 — [PR #15](https://github.com/usach87/ai-context/pull/15)
+
+- Reconcile historical exact CI attempts against committed Feedback; recover missing records and report gaps.
+
+## 0.4.10 — [PR #14](https://github.com/usach87/ai-context/pull/14)
+
+- Trusted read-only Actions collection of exact CI attempts and merged Trigger Engine recommendations.
+
+## 0.4.9 — [PR #13](https://github.com/usach87/ai-context/pull/13)
+
+- Agent-independent reporting routes and isolated optional Codex telemetry adapter.
+
+## 0.4.8 — [PR #12](https://github.com/usach87/ai-context/pull/12)
+
+- Remote Agent report creation through a read-only Draft PR comment workflow.
+
+## 0.4.7 — [PR #11](https://github.com/usach87/ai-context/pull/11)
+
+- Disposable end-to-end integration fixture, with actual Git operations and synthetic agent/GitHub evidence.
+- Complete bilingual Self-Improvement guide.
+
+## 0.4.6 — [PR #10](https://github.com/usach87/ai-context/pull/10)
+
+- Shared Monitoring from committed evidence, provenance-aware observations and fresh-clone history.
+
+## 0.4.5 — [PR #9](https://github.com/usach87/ai-context/pull/9)
+
+- Portable snapshot recipes and proposal restoration without importing local approval state.
+
+## 0.4.4 — [PR #8](https://github.com/usach87/ai-context/pull/8)
+
+- Frozen evaluation context, trial integrity, output-bound independent QA and quality/process gates.
+
+## 0.4.3 — [PR #7](https://github.com/usach87/ai-context/pull/7)
+
+- Two-commit shared activation candidates, exact CI verification and separately approved rollback.
+
+## 0.4.2 — [PR #6](https://github.com/usach87/ai-context/pull/6)
+
+- Code-tree-bound task reports, verified shared PR Feedback and reviewable export batches.
+
+## 0.4.1 — [PR #5](https://github.com/usach87/ai-context/pull/5)
+
+- Quality-first improvement objective and optional token capture without weakening trial identity checks.
+
+## 0.4.0 — [PR #4](https://github.com/usach87/ai-context/pull/4)
+
+- Deterministic recommendations from committed evidence and explicit retrospective coverage records.
+
+## Earlier implementation milestones
+
+- [PR #3](https://github.com/usach87/ai-context/pull/3): managed task lifecycle, context, recovery and preview validation (0.3.0).
+- [PR #2](https://github.com/usach87/ai-context/pull/2): opt-in immutable Git-native Project Storage (0.2.0), replacing the earlier remote-write approach.
+- [PR #1](https://github.com/usach87/ai-context/pull/1): reusable local-first Self-Improvement Layer.
+- Initial context templates, progressive context loading, golden examples and context hygiene.

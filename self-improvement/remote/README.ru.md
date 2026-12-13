@@ -1,10 +1,9 @@
-# Remote Agent reporting (v0.4.8)
+# Remote Agent reporting
 
 [English](README.md) | Русский
 
 Для агентов, работающих только через GitHub API: скопируйте [ai-context-report.yml](../../examples/project-storage/ai-context-report.yml)
-в .github/workflows/ проекта-потребителя, слейте в защищённую default branch вместе с зависимостью
-v0.4.8 и lockfile. Bootstrap PR всё ещё требует настоящего локального managed report.
+в .github/workflows/ проекта-потребителя, слейте в защищённую default branch вместе с совместимой проверенной версией пакета и lockfile. Bootstrap PR всё ещё требует настоящего локального managed report.
 GitHub запускает issue_comment только из default branch. PAT, платный API и отдельный сервер не нужны.
 
 ## Протокол
@@ -50,7 +49,7 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 формат, не истинность утверждений агента. Реальный запуск от комментария коннектора и его права записи
 нужно проверить в проекте-потребителе после bootstrap. При отсутствии прав отчёт не формируется.
 
-## Автоматический CI Feedback и уведомление READY (v0.4.10)
+## Автоматический CI Feedback и уведомление READY
 
 Установите проверенный релиз с точным SHA в lockfile и скопируйте опциональный
 [ai-context-automation.yml](../../examples/project-storage/ai-context-automation.yml)
@@ -71,7 +70,7 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
   workflow_dispatch из default branch с run_id и attempt, пока GitHub хранит данные.
 * Из успешного доверенного automation run получите artifact
   ai-context-feedback-RUN_ID-ATTEMPT или JSON-строку AI_CONTEXT_FEEDBACK в логах.
-  Сверьте repo, PR, точные run/attempt/head, каждый checksum, родительский отчёт
+  Сверьте repo, PR, точные run/attempt/head, каждый checksum, все родительские отчёты
   и canonical path/content. Не доверяйте артефактам workflow из кода PR.
   До исправления красного CI импортируйте все проверенные события провала
   **в тот же PR**. Сохраняйте старые отчёты и Feedback; после исправления кода
@@ -86,7 +85,7 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 * Не добавляйте ещё один коммит только ради финального зелёного CI и не
   создавайте бесконечный цикл evidence-only reruns. Сохраните успешный envelope
   для импорта в следующий обычный reviewed PR; импортируйте и проверенный
-  неперенесённый Feedback, если родительский отчёт присутствует. Retention —
+  неперенесённый Feedback, если все родительские отчёты присутствуют. Retention —
   30 дней; при необходимости повторите сбор исторического attempt, если доступен.
   Временные artifacts — не Project Storage; триггеры читают только merged данные.
 * После каждого push в default branch и при ручном запуске без run_id
@@ -102,10 +101,9 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
   Независимые Review, Evaluation, Human Approval и CI остаются обязательными.
 
 Никаких автоматических push, merge, вызовов LLM, изменения политики или исключения
-для feedback-only PR. Обновите пакет потребителя и workflow вместе до экспорта
-нового поля provenance CI attempt: старые валидаторы его не понимают.
+для feedback-only PR. Обновите пакет потребителя и доверенный workflow вместе до экспорта точного CI provenance или Feedback v2: старые валидаторы могут не понимать эти форматы.
 
-## Feedback Reconciliation и Historical Backfill (v0.4.11)
+## Feedback Reconciliation и Historical Backfill
 
 Обновите установленный пакет и шаблон ai-context-automation.yml вместе. После push в
 default branch и ручного запуска с пустым run_id отдельный read-only job reconciliation
@@ -128,8 +126,8 @@ same-repo/base/branch и неизменяемый новый отчёт с со�
 CAPTURED_NOT_IMPORTED — существующий доверенный collector artifact без записи в main.
 RECOVERED_NOT_IMPORTED — данные восстановлены по GitHub Actions, даже если артефакт истёк
 или Collector упал. Метаданные artifact лишь подсказка; canonical content формируется заново
-из CI run, jobs и отчёта, а не из недоверенного архива. IMPORTED — идентичная запись уже в main.
-WAITING_FOR_PARENT — отчёт ещё не слит; используйте обычный same-PR протокол.
+из CI run, jobs и отчёта, а не из недоверенного архива. IMPORTED — связи наблюдения уже покрыты слитыми записями v1/v2.
+WAITING_FOR_PARENT — хотя бы один связанный отчёт ещё не слит; используйте обычный same-PR протокол.
 UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS, PENDING_CI — не успешная проверка.
 Сводка показывает также отчёты без точного CI attempt, даже при наличии legacy feedback.
 
@@ -139,18 +137,17 @@ collector envelopes. Проверяет provenance, родительский che
 при конфликте останавливается; отдельный feedback-only PR не создаёт. При падении CI
 в текущей задаче сохраняет Feedback в том же PR, независимо от merged-history scan.
 Не создаёт новый коммит только ради финального зелёного CI — его найдёт следующий reconciliation.
-Данные открытого PR не считаются слитыми. Повторный сбор того же run/attempt/report сохраняет
-идентичные bytes v0.4.10. Legacy snapshot не подтверждает полноту попыток.
+Данные открытого PR не считаются слитыми. Старые v1 сохраняют исходные bytes; эквивалентные связи v2 сохраняют evidence ID. Legacy snapshot не подтверждает полноту попыток.
 
 READY по-прежнему считается только по merged evidence и не гарантирует полноту CI Feedback.
 Перед подтверждением Learning Agent проверьте пробелы и импортируйте доступные наблюдения.
 Явное согласие владельца и независимые проверки не изменяются.
 
-## Human Intervention Tracking (v0.4.12)
+## Human Intervention Tracking
 
 [Контракт учёта вмешательств](../interventions/README.ru.md): реальные корректирующие события, полнота, стабильные ID и историческая сверка без перезаписи отчётов.
 
-## PR-level Feedback v0.6.0
+## PR-level Feedback
 
 Доверенный CI collector создаёт один артефакт schemaVersion 2 на точный PR/head/run/attempt,
 со всеми связями в data.reports. Сверяйте каждый issue/runId/checksum/codeTreeHash, не один отчёт.

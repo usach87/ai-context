@@ -1,4 +1,4 @@
-# Activation / Rollback v0.4.3
+# Activation / Rollback
 
 The objective is verified improvements to future tasks, not mandatory token savings.
 All operations are explicit; no automatic rule changes, commits, push, approval or merge.

@@ -1,4 +1,4 @@
-# Monitoring Integration v0.4.6
+# Monitoring Integration
 
 Goal: observe whether an activated change improves future task quality. No automatic rollback, new
 LLM calls, scheduled runs, external database or local-store sync. Observational comparison is not

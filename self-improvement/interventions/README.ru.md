@@ -1,4 +1,4 @@
-# Human Intervention Tracking (v0.4.12)
+# Human Intervention Tracking
 
 Учитываем корректирующие вмешательства пользователя: найденный им дефект, пропущенное агентом
 падение CI, нарушение требований или неверный результат. Постановка задачи, согласование плана,
@@ -25,7 +25,7 @@ npx --no-install ai-context task intervention --run-id=RUN_ID --event=/tmp/inter
 humanInterventions по уникальным событиям, включая ноль; partial оставляет null.
 Старый формат отчёта со счётчиком остаётся допустимым при отсутствии структурированных данных.
 
-С v0.5.1 `task finish` возвращает рекомендательные `warnings` (не попадают в отчёт и не блокируют):
+`task finish` возвращает рекомендательные `warnings` (не попадают в отчёт и не блокируют):
 `intervention-tracking-missing`, если нет ни журнала, ни outcome.interventionTracking, ни старого
 счётчика humanInterventions, и `owner-finding-without-intervention`, если у замечания с ролью owner
 или user нет события. Проверьте их до preview; согласование, выбор варианта, новый объём и смена

@@ -1,8 +1,8 @@
-# Remote Agent reporting (v0.4.8)
+# Remote Agent reporting
 
 English | [Русский](README.ru.md)
 
-For agents using GitHub API without local CLI, copy [ai-context-report.yml](../../examples/project-storage/ai-context-report.yml) into the consumer's .github/workflows/ and merge it into the protected default branch with v0.4.8 and its lockfile. The bootstrap PR still needs a genuine local managed report. GitHub only starts issue_comment workflows from the default branch. No PAT, paid API, new server or repository write token is required.
+For agents using GitHub API without local CLI, copy [ai-context-report.yml](../../examples/project-storage/ai-context-report.yml) into the consumer's .github/workflows/ and merge it into the protected default branch with the compatible reviewed package and its lockfile. The bootstrap PR still needs a genuine local managed report. GitHub only starts issue_comment workflows from the default branch. No PAT, paid API, new server or repository write token is required.
 
 ## Protocol
 
@@ -21,7 +21,7 @@ Read the successful run's artifact ai-context-report-COMMENT_ID (JSON envelope) 
 
 This workflow is intended for ordinary tasks, not learning activation/rollback or controlled interactive evaluation trials. Remote reports are manual evidence; they can count toward task volume, not interactive-session monitoring cohorts. The runner proves code binding and canonical format, not that agent claims are true. The connector must actually emit issue_comment as an actor with write permission. Test delivery in the consumer after bootstrap.
 
-## Automated CI Feedback and READY notifications (v0.4.10)
+## Automated CI Feedback and READY notifications
 
 Install the reviewed release (lock the exact Git SHA) and copy the optional
 [ai-context-automation.yml](../../examples/project-storage/ai-context-automation.yml)
@@ -43,7 +43,7 @@ permissions or install/execute PR code.
   and attempt while GitHub retains the historical run and objects.
 * From the automation run read artifact ai-context-feedback-RUN_ID-ATTEMPT or
   the AI_CONTEXT_FEEDBACK JSON log line. Check repository, PR number, exact
-  run/attempt/head, each checksum, report binding, and every canonical path/content.
+  run/attempt/head, each checksum, all report bindings, and every canonical path/content.
   Use only a successful trusted automation workflow run, never an artifact from
   PR code. Before correcting a red CI head, import every verified failed event
   into the **same PR**. Preserve old reports and evidence; after a code correction
@@ -57,7 +57,7 @@ permissions or install/execute PR code.
 * Do not create another commit merely to record the final successful run (or
   endlessly append an event for each evidence-only rerun). Keep the success
   envelope and import it in the next normal reviewed PR, along with any earlier
-  verified unimported feedback whose parent is present. Feedback artifacts have
+  verified unimported feedback whose parents are present. Feedback artifacts have
   a 30-day retention; replay historical run/attempt if still available. Temporary
   artifacts are not Project Storage; only merged feedback counts.
 * After each default-branch push, and on manual dispatch with empty run_id,
@@ -75,10 +75,9 @@ permissions or install/execute PR code.
 The workflow is optional and provider-neutral at the coding/learning-agent
 boundary. No automatic push, merge, model calls, policy changes or evidence-only
 PR exemption. Do not confuse runner capture with merged feedback coverage.
-Upgrade consumer package and workflow together before exporting the new optional
-CI attempt provenance; older validators do not understand that new field.
+Upgrade the consumer package and trusted workflow together before exporting exact CI provenance or Feedback v2; older validators may not understand these formats.
 
-## CI Feedback reconciliation and historical backfill (v0.4.11)
+## CI Feedback reconciliation and historical backfill
 
 Update the installed package and the reviewed ai-context-automation.yml template together.
 Every default-branch push and manual dispatch with empty run_id starts a read-only reconciliation
@@ -102,8 +101,8 @@ record each). CAPTURED_NOT_IMPORTED identifies an unmerged record with an existi
 collector artifact; RECOVERED_NOT_IMPORTED reconstructs the same evidence from GitHub Actions
 even if the artifact expired or the collector failed. Artifact metadata is only a discovery
 hint: canonical content is reconstructed from the authoritative run, jobs and report, not
-downloaded from untrusted artifacts. IMPORTED means identical canonical bytes are already merged.
-WAITING_FOR_PARENT means the report is not yet merged; use the normal same-PR collection protocol.
+downloaded from untrusted artifacts. IMPORTED means the observation's per-run evidence links are already covered by committed v1/v2 records.
+WAITING_FOR_PARENT means at least one linked report is not yet merged; use the normal same-PR collection protocol.
 UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS and PENDING_CI are not green results.
 The summary also lists reports without any exact CI attempt, even if they have legacy feedback.
 
@@ -114,17 +113,17 @@ branch, stop on conflicts; never add a separate feedback-only PR. If a red CI ha
 the task, preserve its event in that same PR, independently of this merged-history scan.
 Do not add another commit solely for the final green CI. Subsequent reconciliation will find it.
 Reconciliation compares against committed base only; evidence in an open PR remains unmerged
-until reviewed merge. Before v0.6.0, the same run ID/attempt/report reproduced the v0.4.10 record bytes. Legacy snapshot feedback is not proof of attempt completeness.
+until reviewed merge. Legacy v1 records retain their original bytes; equivalent v2 links preserve their evidence IDs. Legacy snapshot feedback is not proof of attempt completeness.
 
 Trigger readiness remains based only on merged evidence and is not an assurance of complete
 CI coverage. Review reported gaps and import recoverable evidence before confirming Learning
 Agent; the existing explicit confirmation and independent gates are unchanged.
 
-## Human Intervention Tracking (v0.4.12)
+## Human Intervention Tracking
 
 See [the tracking contract](../interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.
 
-## PR-level Feedback v0.6.0
+## PR-level Feedback
 
 The trusted CI collector emits one schemaVersion 2 artifact per exact PR/head/run/attempt, with all
 report bindings in data.reports. Check every parent issue/runId/checksum/codeTreeHash, not just one.

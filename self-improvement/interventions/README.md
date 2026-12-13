@@ -1,4 +1,4 @@
-# Human Intervention Tracking (v0.4.12)
+# Human Intervention Tracking
 
 Record corrective user interventions, not every user message. A user reporting an agent defect,
 failed CI that the agent missed, violated requirements or incorrect output is an intervention.
@@ -25,7 +25,7 @@ field if the journal is partial; recorded events remain partial. Use "partial" i
 incomplete. Complete derives humanInterventions from distinct events (including zero); partial
 keeps it null. If no structured observation exists, legacy scalar reporting remains compatible.
 
-Since v0.5.1 `task finish` returns advisory `warnings` (never stored in the report and never blocking):
+`task finish` returns advisory `warnings` (never stored in the report and never blocking):
 `intervention-tracking-missing` when neither the journal, outcome.interventionTracking nor the legacy
 humanInterventions scalar is supplied, and `owner-finding-without-intervention` when a finding with
 role owner or user has no event. Review them before preview; approvals, option choices, new scope and

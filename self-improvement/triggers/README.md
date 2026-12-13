@@ -1,4 +1,4 @@
-# Trigger Engine P0 (v0.4.0)
+# Trigger Engine
 
 Optional deterministic recommendations. No model calls, daemon, hooks, remote
 storage, fetch, automatic learning, instruction changes or merges. The existing
@@ -125,4 +125,4 @@ retrospectives before either PR merges; coordinate through normal PR review.
 There is no distributed exactly-once guarantee. A committed result with no
 proposals also consumes coverage. A failed/incomplete analysis must not be recorded.
 
-Since v0.4.5 trigger prepare returns a snapshot recipe artifact. Preview/export it before proposals and retrospective. The recipe reconstructs the exact trigger-selected evidence from the historical base; no trigger preparation or local gate state is imported. [Guide](../learning/README.md).
+trigger prepare returns a snapshot recipe artifact. Preview/export it before proposals and retrospective. The recipe reconstructs the exact trigger-selected evidence from the historical base; no trigger preparation or local gate state is imported. [Guide](../learning/README.md).
