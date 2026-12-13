@@ -8,7 +8,15 @@ description: Analyze the project's task reports and feedback when explicitly ask
 Act as a read-only analyst of completed runs, not a Developer or Reviewer. This is an explicitly requested
 retrospective, not a mandatory extra model call after each task.
 
-1. If explicitly asked to act on a READY trigger, run `npx --no-install ai-context trigger check`,
+1. Before preparation, inspect the consumer's PR evidence policy. If this retrospective will be
+   published in a PR requiring a new bound Task Report, root must use a trusted local Git/Node
+   checkout on the intended named branch and start the managed reporting lifecycle before analysis.
+   Load the installed task-reporting skill; define a unique task ID and actual analysis/publication
+   criteria (selected evidence reviewed, conclusions and references checked, sanitized artifacts
+   exported, no non-evidence changes). Use task start and retain the runId. Do not start a second
+   run for a subagent or automatically invoke another retrospective. If the required local route
+   is unavailable, report the blocker rather than creating an unbound or fabricated report.
+   If explicitly asked to act on a READY trigger, run `npx --no-install ai-context trigger check`,
    then `npx --no-install ai-context trigger prepare --recommendation=RECOMMENDATION_ID`.
    Retain preparationId and snapshotId. Otherwise run `npx --no-install ai-context learning prepare`
    (optionally `--limit=20`, maximum 50). Read the returned local snapshot file. With Project Storage enabled this uses committed .ai-context reports, marked project-reported;
@@ -50,6 +58,20 @@ retrospective, not a mandatory extra model call after each task.
    using storage preview/export --artifact=LOCAL_KEY. For ordinary shared proposals also publish
    the recipe before the proposal. Never export the raw local snapshot. Export review before
    evaluation plan, and plan before evaluation result; these remain shared observations only.
+   If a bound Task Report is required, finish the real managed run after inspecting the exported
+   records and their references. Keep the non-evidence tree clean and unchanged; the existing
+   committed tree is a valid code binding because the hash excludes .ai-context/. No synthetic
+   source/config commit is needed. Use task finish with actual observed criteria (CI pending),
+   task preview, task export with its exact previewId, and task validate against the actual PR base.
+   Root inspects the evidence-only diff and commits the exported records and new report on the
+   retrospective branch through the ordinary project workflow. Before publishing, verify the exact
+   committed head using storage validate --committed --base=BASE_SHA --head=HEAD_SHA
+   --require-report --require-bound-report (one command). Do not remove flags or create a dummy
+   report. If an already-open retrospective PR lacks a run, resume an actual active run when
+   possible; otherwise start a new real verification/publication task now, review the existing
+   artifacts and their evidence, and report only work actually performed from that start.
+   Do not backdate the run or claim to have performed the original analysis. Remote report
+   generation requires substantive non-evidence changes and is not a workaround.
    The owner's ordinary reviewed retrospective PR publishes these records; never push or merge
    yourself through this skill. Only after merge into the configured base is evidence consumed.
    Every proposal remains PROPOSED. Independent review, dedicated baseline/candidate evaluations

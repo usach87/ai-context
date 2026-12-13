@@ -41,6 +41,11 @@ No supported trace adapter is required for an ordinary local task.
 3. Before opening or updating the PR, commit the actual reviewed code/config changes using the
    normal project Git workflow (no uncommitted non-ignored code, excluding .ai-context/).
    This allows task finish to capture the final code-tree hash. The package never commits.
+   For an explicitly requested evidence-only retrospective under a per-PR report policy, no
+   substantive code/config commit is needed: start the real local task before analysis, keep the
+   committed non-evidence tree clean and unchanged, and report the actual analysis and publication
+   checks. Follow the learning-agent skill for recipe/proposal/retrospective export order and
+   the final committed-head validation. Never use a dummy change or bypass the report check.
    For incomplete/cancelled tasks preserve honest reports even when a bound code tree is unavailable.
    Prepare sanitized details (findings, checks, decisions,
    outcome, actual evidence). Run

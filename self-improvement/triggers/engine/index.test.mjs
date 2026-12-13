@@ -12,6 +12,7 @@ import { normalizeOutcome } from '../../reporting/report-v2/index.mjs';
 import { saveProposal, readSnapshot } from '../../learning/index.mjs';
 import { check, history, prepareRetrospective, recordRetrospective } from './index.mjs';
 import { triggerPolicy } from '../policy.mjs';
+import { LifecycleManager } from '../../lifecycle/manager/index.mjs';
 
 const cli = fileURLToPath(new URL('../../../bin/ai-context.mjs', import.meta.url));
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8',
@@ -243,4 +244,43 @@ test('read-only CLI is bounded; preparation and record work through CLI', t => {
   commit(f.root, 'Retrospective');
   assert.equal(cmd(f.root, 'trigger', 'history', '--limit=1').total, 1);
   assert.equal(cmd(f.root, 'trigger', 'check').newTasks, 14);
+});
+
+test('retrospective-only PR uses a real bound local report without changing the code tree or gate', t => {
+  const f = fixture(t, { taskVolume: { minNewTasks: 1 } });
+  f.put('report', [report(1)]); commit(f.root, 'Task');
+  const base = git(f.root, 'rev-parse', 'HEAD');
+  git(f.root, 'checkout', '-qb', 'retrospective');
+  const manager = new LifecycleManager(f.project);
+  const { runId } = manager.start({ issue: 'task-learning-publication', mode: 'manual',
+    task: { category: 'learning-retrospective', complexity: 'small',
+      acceptanceCriteria: [{ id: 'snapshot', description: 'Selected evidence is reviewed and exported' }] } });
+  const prep = prepareRetrospective(f.project, check(f.project).recommendationId);
+  const snapshot = readSnapshot(f.project.store, prep.snapshotId);
+  assert.equal(snapshot.runs.length, 1);
+  const retrospective = recordRetrospective(f.project, prep.preparationId, noProposals);
+  publish(f, prep);
+  publish(f, retrospective);
+  commit(f.root, 'Retrospective evidence');
+  const evidenceHead = git(f.root, 'rev-parse', 'HEAD');
+  const validate = head => f.storage.validate({ base, committed: true, head,
+    requireReport: true, requireBoundReport: true });
+  assert.throws(() => validate(evidenceHead), /new task report/);
+
+  manager.finish(runId, { summary: 'Reviewed fixture evidence and exported the retrospective',
+    details: { outcome: { criteria: [{ id: 'snapshot', status: 'passed', source: 'test',
+      evidence: 'Selected snapshot and exported retrospective verified in fixture' }] } } });
+  manager.export(runId, manager.preview(runId).previewId);
+  assert.equal(manager.validate(runId, base).state, 'VALIDATED');
+  commit(f.root, 'Report actual retrospective work');
+  const head = git(f.root, 'rev-parse', 'HEAD');
+  const verified = validate(head);
+  assert.equal(verified.newReports, 1);
+  assert.equal(verified.added.length, 3);
+  assert.equal(git(f.root, 'diff', '--name-only', base, head, '--', '.', ':(exclude).ai-context'), '');
+  assert.equal(check(f.project).newTasks, 1, 'coverage is unchanged before merge');
+
+  writeFileSync(join(f.root, 'unrelated.txt'), 'unreported code change');
+  commit(f.root, 'Unreported change');
+  assert.throws(() => validate(git(f.root, 'rev-parse', 'HEAD')), /No new report matches exact PR head code tree/);
 });
