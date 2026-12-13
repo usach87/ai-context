@@ -9,7 +9,11 @@ import { openProject } from '../../config.mjs';
 import { LifecycleManager } from '../../lifecycle/manager/index.mjs';
 import { ProjectStorage } from '../../storage/project-storage.mjs';
 import { createRecord, json } from '../../storage/project-records.mjs';
-import { check } from '../../triggers/engine/index.mjs';
+import { assess, check } from '../../triggers/engine/index.mjs';
+import { triggerPolicy } from '../../triggers/policy.mjs';
+import { feedbackId, feedbackLinks, sharedFeedback } from '../normalize/index.mjs';
+import { buildSnapshot } from '../../learning/index.mjs';
+import { committedEvidence } from '../../learning/portable.mjs';
 import { localTree, treeHash, captureCodeEvidence } from '../code-evidence.mjs';
 import { collectPr, pending, previewBatch, exportBatch, recordShared, syncPending } from './index.mjs';
 
@@ -190,8 +194,9 @@ test('batch tampering and mismatched feedback parent reject without writes', t =
   data.records[0].record.status = 'closed';
   writeFileSync(path, json(data));
   assert.throws(() => exportBatch(f.project, a.batchId), /integrity/);
-  const changed = { ...a.artifacts[0].record, data: { ...a.artifacts[0].record.data,
-    pr: { ...a.artifacts[0].record.data.pr, reportChecksum: '0'.repeat(64) } } };
+  const changed = structuredClone(a.artifacts[0].record);
+  changed.data.reports[0].reportChecksum = '0'.repeat(64);
+  changed.id = feedbackId(changed);
   assert.throws(() => f.storage.write([createRecord('fixture', 'feedback', changed)]), /binding/);
   assert.equal(f.storage.validate().counts.feedback, 0);
 });
@@ -224,4 +229,85 @@ test('historical interventions import through the shared CLI without rewriting a
     data:{coverage:'partial',events:[{eventId:'b'.repeat(64),category:'defect'}]}});
   assert.throws(()=>exportBatch(f.project,conflicting.batchId),/Conflicting complete/);
   assert.equal(f.storage.validate().counts.feedback,1);
+});
+
+function multipleReports(f) {
+  const others = Array.from({length:3}, (_,i) => createRecord('fixture', 'report', {
+    ...f.entry.record, issue:'task-extra-'+i, runId: '0000000'+(i+1)+'-1111-4111-8111-111111111111',
+  }));
+  f.storage.write(others);
+  f.head = commit(f.root, 'Additional reports for same reviewed code');
+  f.remote.head = f.head;
+  f.remote.snapshot.headRefOid = f.head;
+  f.remote.tree = localTree(f.root, f.head);
+  f.remote.treeSha = git(f.root, 'rev-parse', f.head + '^{tree}');
+  f.remote.files.push(...others.map(item=>({filename:'.ai-context/'+item.key,status:'added'})));
+  return others;
+}
+const entriesFor = artifacts => artifacts.map(({record})=>createRecord('fixture','feedback',record));
+
+test('four reports produce three shared observations, and mixed v1/v2 stays equivalent', t => {
+  const f=fixture(t);
+  multipleReports(f);
+  const a=collect(f);
+  assert.equal(a.matched,4);
+  assert.equal(a.count,3);
+  assert.ok(a.artifacts.every(({record})=>record.schemaVersion===2 && record.data.reports.length===4));
+  const grouped=entriesFor(a.artifacts);
+  const legacy=grouped.flatMap(item=>feedbackLinks(item.entry.record).map(record=>createRecord('fixture','feedback',record)));
+  assert.equal(legacy.length,12);
+  const parents=f.storage.read().records;
+  const combined=items=>new Map([...parents,...items.map(x=>[x.key,x.entry])]);
+  const old=combined(legacy), current=combined(grouped), mixed=combined([...legacy,...grouped]);
+  const policy=triggerPolicy(f.config);
+  assert.deepEqual(assess(old,policy).signals,assess(current,policy).signals);
+  assert.deepEqual(assess(old,policy).signals,assess(mixed,policy).signals);
+  assert.equal(assess(current,policy).signals.find(x=>x.type==='QA_FAILURES').actual,4);
+  assert.equal(sharedFeedback(mixed).length,12);
+  assert.equal(assess(current,policy).coverage.physicalFeedbackRecords,3);
+  const snapshot=records=>buildSnapshot(f.project.store,50,committedEvidence(records));
+  assert.deepEqual(snapshot(old),snapshot(current));
+  assert.deepEqual(snapshot(old),snapshot(mixed));
+  // Existing immutable v1 observations suppress equivalent grouped re-collection.
+  f.storage.write(legacy);
+  assert.equal(collect(f).count,0);
+  assert.equal(exportBatch(f.project,a.batchId).written.length,0);
+  assert.equal(f.storage.validate().counts.feedback,12);
+});
+test('all grouped parent bindings must match exact head; no partial group on unavailable report', t => {
+  const f=fixture(t);
+  const others=multipleReports(f);
+  const a=collect(f);
+  const record=structuredClone(a.artifacts.find(x=>x.record.type==='ci').record);
+  record.data.reports[1].reportChecksum='0'.repeat(64);
+  record.id=feedbackId(record);
+  assert.throws(()=>f.storage.write([createRecord('fixture','feedback',record)]),/binding/);
+  const wrongHead=structuredClone(a.artifacts[0].record);
+  wrongHead.data.pr.headSha=f.code;
+  wrongHead.id=feedbackId(wrongHead);
+  assert.throws(()=>f.storage.write([createRecord('fixture','feedback',wrongHead)]),/exact PR head/);
+  const path='.ai-context/'+others[0].key;
+  const blob=f.remote.tree.find(item=>item.path===path);
+  blob.sha='f'.repeat(40);
+  assert.equal(collect(f).count,0);
+  assert.equal(f.storage.validate().counts.feedback,0);
+});
+test('grouped export preserves per-run coverage and replay writes no new files',t=>{
+  const f=fixture(t);
+  multipleReports(f);
+  const a=collect(f);
+  assert.equal(exportBatch(f.project,a.batchId).written.length,3);
+  assert.equal(exportBatch(f.project,a.batchId).written.length,0);
+  assert.equal(collect(f).count,0);
+  assert.equal(pending(f.project).reports.length,4);
+  assert.equal(f.storage.validate().counts.feedback,3);
+  const records=f.storage.read().records;
+  const result=assess(records,triggerPolicy(f.config));
+  const one=sharedFeedback(records).find(e=>e.type==='ci');
+  const reviewed='feedback:'+one.id;
+  records.set('fixture-retrospective',{kind:'retrospective',record:{runRefs:['run:'+one.issue+':'+one.runId],feedbackRefs:[reviewed]}});
+  const after=assess(records,triggerPolicy(f.config));
+  assert.equal(result.signals.find(x=>x.type==='QA_FAILURES').actual,4);
+  assert.equal(after.signals.find(x=>x.type==='QA_FAILURES').actual,3);
+  assert.equal(after.coverage.unreviewedFeedback,11);
 });

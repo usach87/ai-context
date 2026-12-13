@@ -550,3 +550,8 @@ Read-only проверка истории attempts, восстановление
 ## Human Intervention Tracking (v0.4.12)
 
 [Контракт учёта вмешательств](interventions/README.ru.md): реальные корректирующие события, полнота, стабильные ID и историческая сверка без перезаписи отчётов.
+
+### PR-level Feedback v0.6.0
+
+[Feedback Lifecycle](feedback/README.ru.md): общие GitHub-наблюдения, нормализация v1/v2,
+покрытие ретроспектив по run и совместимость. Обновите читателей до экспорта v2.

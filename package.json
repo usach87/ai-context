@@ -1,6 +1,6 @@
 {
   "name": "ai-context",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Lightweight project context and controlled self-improvement for AI agents",
   "license": "MIT",
   "type": "module",
@@ -90,7 +90,8 @@
     "self-improvement/remote/reconciliation.mjs",
     "self-improvement/interventions/index.mjs",
     "self-improvement/interventions/README.md",
-    "self-improvement/interventions/README.ru.md"
+    "self-improvement/interventions/README.ru.md",
+    "self-improvement/feedback/normalize/index.mjs"
   ],
   "scripts": {
     "test": "node --import ./self-improvement/tests/isolate-agent-env.mjs --test",

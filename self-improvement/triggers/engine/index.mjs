@@ -3,6 +3,7 @@ import { readBase } from '../base.mjs';
 import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../../learning/index.mjs';
 import { saveRecipe } from '../../learning/portable.mjs';
 import { createRecord, json } from '../../storage/project-records.mjs';
+import { sharedFeedback } from '../../feedback/normalize/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../../interventions/index.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
@@ -16,10 +17,9 @@ const intervened = report => Number.isSafeInteger(report.outcome.humanInterventi
   report.outcome.humanInterventions > 0;
 
 export function assess(records, policy) {
-  const reports = new Map(), feedback = [], history = [];
+  const reports = new Map(), feedback = sharedFeedback(records), history = [];
   for (const entry of records.values()) {
     if (entry.kind === 'report') { reports.set(runRef(entry.record), entry); }
-    else if (entry.kind === 'feedback') { feedback.push(entry.record); }
     else if (entry.kind === 'retrospective') { history.push(entry.record); }
   }
   const coveredRuns = new Set(history.flatMap(item => item.runRefs));
@@ -86,6 +86,7 @@ export function assess(records, policy) {
     newTasks: evidence.TASK_VOLUME.size, reasons, signals,
     coverage: { reports: reports.size, feedback: feedback.length, retrospectives: history.length,
       unreviewedRuns: freshRuns.size, unreviewedFeedback: freshFeedback.length,
+      physicalFeedbackRecords: [...records.values()].filter(entry => entry.kind === 'feedback').length,
       unknownInterventions: [...freshRuns].filter(ref =>
         interventionCount(reports.get(ref).record, observations.get(ref)) == null).length,
       knownInterventions: [...freshRuns].filter(ref =>

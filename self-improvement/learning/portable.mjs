@@ -4,6 +4,7 @@ import { assess, selectedEvidence } from '../triggers/engine/index.mjs';
 import { triggerPolicy } from '../triggers/policy.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { hash, buildSnapshot, readSnapshot, normalizeProposal, writeImmutable } from './index.mjs';
+import { sharedFeedback } from '../feedback/normalize/index.mjs';
 import { version } from '../version.mjs';
 import { createRecord, json } from '../storage/project-records.mjs';
 
@@ -19,10 +20,9 @@ function ancestor(root, source, head) {
   catch { throw Error('Snapshot source is not available in current Git ancestry; fetch history or use a new snapshot'); }
 }
 export function committedEvidence(records) {
-  const reports = [], feedback = [];
+  const reports = [], feedback = sharedFeedback(records);
   for (const entry of records.values()) {
     if (entry.kind === 'report') { reports.push({ report: entry.record, digest: hash(json(entry)), provenance: 'project-reported' }); }
-    else if (entry.kind === 'feedback') { feedback.push(entry.record); }
   }
   feedback.sort((a,b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt) || a.id.localeCompare(b.id));
   return { reports, feedback, legacy: 0 };

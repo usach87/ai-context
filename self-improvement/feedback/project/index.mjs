@@ -5,6 +5,7 @@ import { fetchPr, githubEvents } from '../github.mjs';
 import { manualEvent } from '../index.mjs';
 import { positive, shaPattern } from '../validation.mjs';
 import { treeHash, blobSha, hashText } from '../code-evidence.mjs';
+import { feedbackLinks, sharedFeedback, groupFeedback, reportBinding } from '../normalize/index.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
 const reportPath = /^\.ai-context\/reports\/run-(?:[a-f0-9-]{36}|[a-f0-9]{64})\.json$/;
@@ -57,6 +58,7 @@ function remoteTree(repo, head, execute) {
 function snapshotEntries(project, records, payloads) {
   const known = new Map([...records.values()].filter(item => item.kind === 'feedback').map(item => [item.record.id, item.record]));
   const entries = [];
+  const links = new Set(sharedFeedback(records).map(event => event.id));
   const store = project.store;
   store.mkdir(eventsDir);
   for (const payload of payloads) {
@@ -65,6 +67,8 @@ function snapshotEntries(project, records, payloads) {
       ...payload, id: '0'.repeat(64), recordedAt: new Date().toISOString(),
     }).entry.record;
     const id = idFor(initial);
+    const recordLinks = feedbackLinks({ ...initial, id });
+    if (initial.schemaVersion === 2 && recordLinks.every(link => links.has(link.id))) continue;
     const key = eventsDir + '/' + id + '.json';
     if (known.has(id)) {
       if (idFor(known.get(id)) !== id) { throw Error('Conflicting shared feedback identity'); }
@@ -76,19 +80,23 @@ function snapshotEntries(project, records, payloads) {
       if (record.id !== id || idFor(record) !== id) { throw Error('Local feedback integrity mismatch'); }
     } else { store.writeOnce(key, json(record)); }
     known.set(id, record);
+    for (const link of recordLinks) links.add(link.id);
     entries.push(createRecord(project.config.projectId, 'feedback', record));
   }
   return entries.sort(byId);
 }
 function validateBinding(records, payload) {
+  for (const link of feedbackLinks(payload)) validateLink(records, link);
+}
+function validateLink(records, payload) {
   const pr = binding(payload);
   if (!pr?.reportChecksum) { return; }
   const parent = records.get('reports/run-' + payload.runId + '.json');
   if (!parent || parent.record.issue !== payload.issue || parent.checksum !== pr.reportChecksum ||
       parent.record.codeEvidence?.treeHash !== pr.codeTreeHash) { throw Error('Feedback binding does not match report/code'); }
-  for (const entry of records.values()) {
-    if (entry.kind !== 'feedback' || entry.record.runId !== payload.runId) { continue; }
-    const prior = binding(entry.record);
+  for (const event of sharedFeedback(records)) {
+    if (event.runId !== payload.runId) continue;
+    const prior = binding(event);
     if (prior && (prior.number !== pr.number || (prior.repository && prior.repository !== pr.repository))) {
       throw Error('Run already bound to a different PR');
     }
@@ -127,11 +135,13 @@ export function exportBatch(project, batchId) {
   return project.store.withLock('project-feedback.lock', () => {
     const storage = projectStorage(project);
     const { records } = storage.read();
+    const links = new Set(sharedFeedback(records).map(event => event.id));
     const entries = readBatch(project, batchId).filter(item => {
       validateBinding(records, item.entry.record);
       const prior = records.get(item.key);
       if (prior && idFor(prior.record) !== item.entry.record.id) { throw Error('Conflicting shared feedback identity'); }
-      return !prior;
+      return !prior && !(item.entry.record.schemaVersion === 2 &&
+        feedbackLinks(item.entry.record).every(link => links.has(link.id)));
     });
     return { batchId, written: storage.write(entries) };
   });
@@ -155,8 +165,7 @@ export function collectPr(project, pr, expectedHead, execute = execFileSync) {
   const tree = remoteTree(repo, head, execute);
   const digest = treeHash(tree);
   const paths = new Map(tree.map(entry => [entry.path, entry]));
-  const payloads = [], skipped = [];
-  let matched = 0;
+  const reports = [], skipped = [];
   for (const file of candidates) {
     const key = file.filename.slice('.ai-context/'.length);
     const entry = records.get(key);
@@ -167,18 +176,22 @@ export function collectPr(project, pr, expectedHead, execute = execFileSync) {
           remote?.mode !== '100644' || remote?.type !== 'blob' ||
             remote.sha !== blobSha(contents.get(key)) ? 'report-blob-mismatch' : null;
     if (reason) { skipped.push({ path: file.filename, reason }); continue; }
-    const { issue, runId } = entry.record;
-    const events = githubEvents(issue, runId, pr, head, first, repo).map(event => ({
-      ...event, data: { ...event.data, pr: { ...event.data.pr, repository: repo,
-        codeTreeHash: digest, reportChecksum: entry.checksum } },
-    }));
-    // Record observations only about this exact head. Prior-head review is not current approval.
-    const review = events.find(event => event.type === 'review');
+    reports.push(reportBinding(entry));
+  }
+  // An unavailable or corrupt report may belong to this exact tree. Never publish
+  // a partial group which would need a second immutable event later.
+  const incomplete = skipped.some(item => item.reason === 'report-not-available-locally' ||
+    item.reason === 'report-blob-mismatch');
+  const matched = reports.length;
+  const events = matched && !incomplete ?
+    githubEvents(reports[0].issue, reports[0].runId, pr, head, first, repo) : [];
+  const review = events.find(event => event.type === 'review');
+  if (review) {
     review.data.reviews = review.data.reviews.filter(item => item.commitSha === head);
     if (!review.data.reviews.some(item => item.state === 'APPROVED') && review.status === 'approved') { review.status = 'unknown'; }
     if (!review.data.reviews.some(item => item.state === 'CHANGES_REQUESTED') && review.status === 'changes_requested') { review.status = 'unknown'; }
-    payloads.push(...events); matched++;
   }
+  const payloads = events.map(event => groupFeedback(event, reports));
   const last = fetchPr(pr, repo, execute);
   if (last.headRefOid !== head || last.number !== pr || last.url !== first.url || last.baseRefName !== first.baseRefName) { throw Error('PR head changed; no feedback recorded'); }
   return { pr, head, matched, skipped, ...(payloads.length ? saveBatch(project, payloads) : { count: 0, artifacts: [] }) };
@@ -187,10 +200,10 @@ export function pending(project, limit = 20) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) { throw Error('Feedback limit must be 1–100'); }
   const { records } = projectStorage(project).read();
   const events = new Map();
-  for (const entry of records.values()) {
-    if (entry.kind === 'feedback' && binding(entry.record)) {
-      const items = events.get(entry.record.runId) ?? [];
-      items.push(entry.record); events.set(entry.record.runId, items);
+  for (const event of sharedFeedback(records)) {
+    if (binding(event)) {
+      const items = events.get(event.runId) ?? [];
+      items.push(event); events.set(event.runId, items);
     }
   }
   const reports = [...records.values()].filter(entry => entry.kind === 'report').map(entry => {

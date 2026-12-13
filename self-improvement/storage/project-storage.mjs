@@ -9,6 +9,7 @@ import { createRecord, parseRecord, projectId, runId, kinds, digest, json,
   maxArtifactBytes, maxRecords, maxStoreBytes, validateRetrospectiveLinks } from './project-records.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { readFeedback, requireRun } from '../feedback/index.mjs';
+import { sharedFeedback } from '../feedback/normalize/index.mjs';
 
 const manifestName = 'manifest.json';
 const dirs = new Set(Object.values(kinds).flatMap(({ dir }) => {
@@ -80,8 +81,8 @@ export class ProjectStorage {
     this.assertNotIgnored([...contents.keys()]);
     const runs = new Set([...records.values()].filter(item => item.kind === 'report')
       .map(item => JSON.stringify([item.record.issue, item.record.runId])));
-    for (const { kind, record } of records.values()) {
-      if (kind === 'feedback' && !runs.has(JSON.stringify([record.issue, record.runId]))) {
+    for (const record of sharedFeedback(records)) {
+      if (!runs.has(JSON.stringify([record.issue, record.runId]))) {
         throw Error('Project feedback has no matching report');
       }
     }
@@ -115,6 +116,41 @@ export class ProjectStorage {
       throw Error('Commit or review Project Storage changes before using shared evidence');
     }
   }
+  // A full clone can independently verify the historical head and all parent blobs.
+  // Squash merges may make the original commit unavailable: report that limitation
+  // explicitly, retaining collector-verified bindings without fetching implicitly.
+  verifyFeedbackHeads(records, contents, keys) {
+    const heads = new Map(), unavailable = new Set();
+    for (const key of keys) {
+      const entry = records.get(key);
+      if (entry?.kind !== 'feedback' || entry.record.schemaVersion !== 2) continue;
+      const {pr, reports} = entry.record.data;
+      if (!heads.has(pr.headSha)) {
+        const probe = spawnSync('git', ['cat-file', '-t', pr.headSha], {
+          cwd: this.root, encoding: 'utf8',
+          env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
+        });
+        if (probe.error) throw probe.error;
+        if (probe.status !== 0) { unavailable.add(pr.headSha); heads.set(pr.headSha, null); }
+        else {
+          if (probe.stdout.trim() !== 'commit') throw Error('Invalid feedback head object');
+          const tree = localTree(this.root, pr.headSha);
+          heads.set(pr.headSha, { hash: treeHash(tree), files: new Map(tree.map(item => [item.path, item])) });
+        }
+      }
+      const evidence = heads.get(pr.headSha);
+      if (!evidence) continue;
+      for (const report of reports) {
+        const parentKey = 'reports/run-' + report.runId + '.json';
+        const blob = evidence.files.get(projectDirectory + '/' + parentKey);
+        if (report.codeTreeHash !== evidence.hash || blob?.mode !== '100644' ||
+            blob?.sha !== blobSha(contents.get(parentKey))) {
+          throw Error('Invalid PR-level feedback binding to exact PR head');
+        }
+      }
+    }
+    return [...unavailable].sort();
+  }
   validate({ base, requireReport = false, committed = false, head, requireBoundReport = false } = {}) {
     const { records, contents } = this.read();
     const counts = Object.fromEntries(Object.keys(kinds).map(kind => [kind, 0]));
@@ -122,6 +158,7 @@ export class ProjectStorage {
     if (requireReport && !base) { throw Error('--require-report needs --base=FULL_COMMIT_SHA'); }
     if (committed) { this.assertCommitted(contents); }
     const added = base ? this.compareTree(base, contents) : new Set(contents.keys());
+    const unverifiedFeedbackHeads = this.verifyFeedbackHeads(records, contents, added);
     const newReports = [...added].filter(key => records.get(key)?.kind === 'report').length;
     if (requireReport && !newReports) { throw Error('At least one new task report is required for this PR'); }
     if (requireBoundReport) {
@@ -135,6 +172,7 @@ export class ProjectStorage {
       if (!matching) { throw Error('No new report matches exact PR head code tree'); }
     }
     return { projectId: this.id, directory: projectDirectory, total: records.size, counts,
+      ...(unverifiedFeedbackHeads.length ? { unverifiedFeedbackHeads } : {}),
       ...(base ? { base, added: [...added], newReports } : {}) };
   }
   write(entries) {
@@ -151,14 +189,15 @@ export class ProjectStorage {
     }
     const runs = new Set([...contents].filter(([key]) => key.startsWith('reports/'))
       .map(([key, text]) => { const { record } = parseRecord(this.id, key, text); return JSON.stringify([record.issue, record.runId]); }));
-    for (const { key, content } of entries) {
-      const entry = parseRecord(this.id, key, content);
-      if (entry.kind === 'feedback' && !runs.has(JSON.stringify([entry.record.issue, entry.record.runId]))) {
+    for (const record of sharedFeedback(new Map(entries.map(({ key, content }) => [key, parseRecord(this.id, key, content)])))) {
+      if (!runs.has(JSON.stringify([record.issue, record.runId]))) {
         throw Error('Project feedback has no matching report');
       }
     }
-    validateRetrospectiveLinks(new Map([...contents].filter(([key]) => key !== manifestName)
-      .map(([key, text]) => [key, parseRecord(this.id, key, text)])));
+    const records = new Map([...contents].filter(([key]) => key !== manifestName)
+      .map(([key, text]) => [key, parseRecord(this.id, key, text)]));
+    validateRetrospectiveLinks(records);
+    this.verifyFeedbackHeads(records, contents, entries.map(item => item.key));
     for (const { key, content } of entries) {
       this.store.mkdir(posix.dirname(key));
       this.store.writeOnce(key, content);
@@ -169,11 +208,11 @@ export class ProjectStorage {
     const { records, contents } = this.read();
     // Check actual bytes against HEAD as well as status (which can omit skip-worktree files).
     this.assertCommitted(contents);
-    const reports = [], feedback = [];
+    const reports = [], feedback = sharedFeedback(records);
     for (const [key, entry] of records) {
       if (entry.kind === 'report') {
         reports.push({ report: entry.record, digest: digest(json(entry)), provenance: 'project-reported' });
-      } else if (entry.kind === 'feedback') { feedback.push(entry.record); }
+      }
     }
     feedback.sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt) || a.id.localeCompare(b.id));
     return { reports, legacy: 0, feedback };

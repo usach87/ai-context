@@ -81,3 +81,33 @@ Trigger Engine sees only feedback merged into its configured base, so newly expo
 in the next task PR is not visible to triggers until merge. Monitoring reads committed shared evidence since v0.4.6; see [guide](../monitoring/README.md).
 
 Quality and security gates are unchanged; no automatic learning, acceptance, activation or rollback.
+
+## PR-level shared Feedback (v0.6.0)
+
+Shared GitHub observations (CI, PR state, review) now use record schemaVersion 2 and scope pr.
+The Project Storage envelope remains version 1. data.pr contains repository, number and headSha;
+data.reports contains all verified issue/runId/reportChecksum/codeTreeHash bindings for that exact head.
+One sanitized observation is written once, not once per task report. CI run/attempt provenance is
+preserved for the exact Actions collector; the local PR snapshot remains an aggregate observation
+and must not substitute for an exact attempt. Changes in status or observation payload are new facts.
+
+Run-level/manual feedback and local journals keep v1. The normalization layer expands v2 only in memory
+into per-run evidence links with the same deterministic IDs as equivalent v1 records. Existing v1 records
+are preferred on overlap and never changed. Full legacy coverage suppresses a new grouped artifact;
+partial legacy coverage permits one grouped record, without duplicate logical links. A conflicting
+binding or observation for the same exact CI attempt is rejected. Local collection defers incomplete
+groups, and reconciliation waits until all parents are present in merged storage.
+
+Learning snapshots, proposals and retrospectives refer to the logical per-run evidence IDs, not the
+physical v2 artifact ID. This preserves legacy snapshot recipes and avoids consuming unselected runs
+when a shared observation is reviewed. Trigger coverage.feedback and unreviewedFeedback count logical
+links; physicalFeedbackRecords counts actual files. QA_FAILURES remains distinct tasks; observedCiFailures
+remains affected runs, not unique workflow attempts. Reconciliation counts exact attempts and physical
+missing artifacts separately. Activation/rollback require all linked parents to be previously committed.
+
+Collectors verify every linked report blob and code tree against the exact PR head. Storage validates
+all bindings and independently rechecks locally available historical Git heads. If the original head is
+absent (e.g. squash merge/fresh clone), storage validate exposes unverifiedFeedbackHeads; this is not
+independent head verification. Use trusted collector envelopes and explicitly recover Git history if needed.
+No automatic fetch, mutation, migration or deletion of old records. Upgrade all readers and trusted
+runners before writing v2; older releases cannot read it. The CLI commands and envelope format are unchanged.

@@ -1,5 +1,6 @@
 import { collectCiAttempt, githubApi } from './ci-feedback/index.mjs';
 import { parseRecord, validateRetrospectiveLinks, json } from '../storage/project-records.mjs';
+import { feedbackLinks, sharedFeedback } from '../feedback/normalize/index.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
 
 const sha=/^[a-f0-9]{40}$/;
@@ -46,13 +47,12 @@ export function reconcileRecords(project,repository,records,options={},api=githu
   if (!positive(page)||page>1000||!positive(limit)||limit>50||
       (created&&!/^\d{4}-\d\d-\d\d\.\.\d{4}-\d\d-\d\d$/.test(created))) throw Error('Invalid reconciliation range');
   const {runs,total,more}=inventory(api,repository,config,{page,limit,created});
-  const merged=new Map([...records].filter(([,r])=>relevant(r)&&r.record.data.pr?.repository===repository&&r.record.data.ciRun.workflow===config.github.workflow));
-  const byAttempt=new Map();
-  for (const [key,entry] of merged) {
-    const r=entry.record, k=keyOf(r.data.ciRun.id,r.data.ciRun.attempt);
-    const list=byAttempt.get(k)??[];list.push(key);byAttempt.set(k,list);
-  }
-  const artifacts=new Map(), observations=[], committedCovered=new Set([...merged.values()].map(e=>parentKey(e.record)));
+  const links=sharedFeedback(records);
+  const merged=links.filter(r=>relevant({kind:'feedback',record:r}) &&
+    r.data.pr?.repository===repository && r.data.ciRun.workflow===config.github.workflow);
+  const known=new Map(merged.map(r=>[r.id,r]));
+  const byAttempt=new Set(merged.map(r=>keyOf(r.data.ciRun.id,r.data.ciRun.attempt)));
+  const artifacts=new Map(), observations=[], committedCovered=new Set(merged.map(parentKey));
   const covered=new Set(committedCovered);
   const gaps=[];
   let scanned=0, deferredAttempts=0, bytes=0;
@@ -86,26 +86,30 @@ export function reconcileRecords(project,repository,records,options={},api=githu
         if(!relevant(entry)||entry.checksum!==artifact.checksum||r.data.ciRun.id!==run.id||
            r.data.ciRun.attempt!==attempt||r.data.pr.headSha!==run.head_sha||r.data.pr.repository!==repository||
            r.data.ciRun.workflow!==config.github.workflow||r.data.pr.number!==result.pr) throw Error('Invalid reconciliation feedback');
+        const projected=feedbackLinks(r);
         const prior=records.get(key);
-        if(prior){
-          if(prior.checksum!==entry.checksum)throw Error('Immutable feedback conflict');
-          counts.imported++;covered.add(parentKey(r));continue;
+        if(prior && prior.checksum!==entry.checksum)throw Error('Immutable feedback conflict');
+        if(projected.some(link=>!records.has(parentKey(link)))){
+          counts.waitingParent++;continue;
         }
-        const parent=records.get(parentKey(r));
-        if(!parent){counts.waitingParent++;continue;}
-        validateRetrospectiveLinks(new Map([[parentKey(r),parent],[key,entry]]));
-        // Validate against any prior PR binding for this report, not only the new record.
-        for(const existing of records.values()){
-          if(existing.kind==='feedback'&&existing.record.runId===r.runId&&existing.record.data?.pr?.reportChecksum&&
-            (existing.record.data.pr.number!==r.data.pr.number||existing.record.data.pr.repository!==r.data.pr.repository))
-            throw Error('Conflicting PR binding in merged storage');
+        validateRetrospectiveLinks(new Map([...projected.map(link=>[parentKey(link),records.get(parentKey(link))]),[key,entry]]));
+        // Compare bindings against both legacy and grouped committed observations.
+        for(const link of projected){
+          for(const existing of links){
+            if(existing.runId===link.runId&&existing.data?.pr?.reportChecksum&&
+              (existing.data.pr.number!==link.data.pr.number||existing.data.pr.repository!==link.data.pr.repository))
+              throw Error('Conflicting PR binding in merged storage');
+          }
+        }
+        if(prior || projected.every(link=>known.has(link.id))){
+          counts.imported++;for(const link of projected)covered.add(parentKey(link));continue;
         }
         if(!artifacts.has(key)){
           bytes+=Buffer.byteLength(artifact.content);
           if(bytes>maxEnvelopeBytes)throw Error('Reconciliation envelope exceeds limit; reduce page size');
           artifacts.set(key,artifact);
         }
-        counts.missing++;covered.add(parentKey(r));
+        counts.missing++;for(const link of projected)covered.add(parentKey(link));
       }
       const status=counts.missing?(captured?'CAPTURED_NOT_IMPORTED':'RECOVERED_NOT_IMPORTED'):
         counts.waitingParent?'WAITING_FOR_PARENT':'IMPORTED';

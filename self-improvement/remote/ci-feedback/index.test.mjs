@@ -5,6 +5,7 @@ import { createRecord, digest, parseRecord, validateRetrospectiveLinks } from '.
 import { assess } from '../../triggers/engine/index.mjs';
 import { triggerPolicy } from '../../triggers/policy.mjs';
 import { collectCiAttempt } from './index.mjs';
+import { feedbackLinks } from '../../feedback/normalize/index.mjs';
 import { notification } from '../automation.mjs';
 import { reconcileRecords } from '../reconciliation.mjs';
 
@@ -59,7 +60,8 @@ test('historical failed head is bound to the exact report even when the current 
   assert.equal(result.status,'COLLECTED');assert.equal(result.ciStatus,'failed');assert.equal(result.pr,7);
   const event=entry(result.artifacts[0]);
   assert.equal(event.record.data.pr.headSha,head);
-  assert.equal(event.record.data.pr.reportChecksum,parent.entry.checksum);
+  assert.equal(event.record.schemaVersion,2);
+  assert.equal(event.record.data.reports[0].reportChecksum,parent.entry.checksum);
   assert.deepEqual(event.record.data.ciRun,{id:10,attempt:1,workflow});
   assert.deepEqual(event.record.data.checks,[{name:'browser',result:'failed'},{name:'code',result:'passed'},{name:'gate',result:'failed'}]);
   validateRetrospectiveLinks(new Map([[parent.key,parent.entry],[result.artifacts[0].path,event]]));
@@ -201,10 +203,40 @@ test('bounded scan never claims global completeness and pending attempts are not
 });
 test('unbound legacy aggregate feedback cannot suppress exact attempt recovery',()=>{
   const {failed,records,reconcile}=reconciliationFixture({captured:false});
-  const r=entry(failed.collect().artifacts[0]).record;
+  const r=feedbackLinks(entry(failed.collect().artifacts[0]).record)[0];
   const {ciRun,...data}=r.data;
   const {id,recordedAt,...payload}={...r,data};
   const item=createRecord(config.projectId,'feedback',{...payload,id:digest(JSON.stringify(payload)),recordedAt});
   records.set(item.key,item.entry);
   assert.equal(reconcile().coverage.missingArtifacts,2);
+});
+
+test('remote collector groups multiple bound reports and deterministic replay preserves all links',()=>{
+  const f=fixture();
+  const extra=createRecord(config.projectId,'report',{
+    ...f.parent.entry.record, issue:'task-second', runId:'00000001-1111-4111-8111-111111111111',
+    remote:undefined,
+  });
+  const path='.ai-context/'+extra.key;
+  const blob={path,sha:blobSha(extra.content),size:Buffer.byteLength(extra.content),type:'blob',mode:'100644'};
+  f.responses.get('pulls/7/files?per_page=100&page=1').push({filename:path,status:'added',sha:blob.sha});
+  f.responses.get('git/trees/'+treeSha+'?recursive=1').tree.push(blob);
+  f.responses.set('git/blobs/'+blob.sha,{sha:blob.sha,encoding:'base64',content:Buffer.from(extra.content).toString('base64')});
+  const result=f.collect();
+  assert.equal(result.artifacts.length,1);
+  const grouped=entry(result.artifacts[0]);
+  assert.equal(grouped.record.data.reports.length,2);
+  assert.deepEqual(f.collect(),result);
+  const parents=[[f.parent.key,f.parent.entry],[extra.key,extra.entry]];
+  validateRetrospectiveLinks(new Map([...parents,[result.artifacts[0].path,grouped]]));
+  assert.throws(()=>validateRetrospectiveLinks(new Map([[f.parent.key,f.parent.entry],[result.artifacts[0].path,grouped]])),/binding/);
+  const r=assess(new Map([...parents,[result.artifacts[0].path,grouped]]),triggerPolicy(config));
+  assert.equal(r.signals.find(s=>s.type==='QA_FAILURES').actual,2);
+});
+test('legacy exact attempt suppresses equivalent v2 reconstruction without rewriting records',()=>{
+  const old=fixture().collect().artifacts[0];
+  const legacy=createRecord(config.projectId,'feedback',feedbackLinks(entry(old).record)[0]);
+  const result=reconciliationFixture({prior:[{path:'.ai-context/'+legacy.key,checksum:legacy.entry.checksum,content:legacy.content}]}).reconcile();
+  assert.equal(result.observations[0].status,'IMPORTED');
+  assert.equal(result.coverage.missingArtifacts,1);
 });
