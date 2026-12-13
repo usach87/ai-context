@@ -412,3 +412,30 @@ test('local journal without explicit complete coverage preserves null', t => {
   assert.equal(report.outcome.humanInterventions, null);
   assert.equal(report.outcome.interventionTracking.coverage, 'partial');
 });
+
+test('finish warns without failing when intervention tracking is missing or owner findings lack events', t => {
+  const { manager, project } = fixture(t);
+  const { runId } = manager.start(startInput);
+  const result = manager.finish(runId, { ...finishInput, details: { ...finishInput.details,
+    findings: [{ id: 'owner-redo', role: 'Owner', summary: 'Implemented approach replaced' },
+      { id: 'agent-note', role: 'root', summary: 'Agent observation' }] } });
+  assert.equal(result.state, 'FINALIZED');
+  assert.deepEqual(result.warnings.map(item => item.code),
+    ['intervention-tracking-missing', 'owner-finding-without-intervention']);
+  assert.deepEqual(result.warnings[1].findingIds, ['owner-redo']);
+  const report = read(project, archive('task-example', runId));
+  assert.equal(report.warnings, undefined);
+  assert.equal(report.outcome.humanInterventions, null);
+});
+test('finish has no intervention warnings when tracking is supplied or journaled', t => {
+  const { manager } = fixture(t);
+  const first = manager.start(startInput);
+  const declared = manager.finish(first.runId, { ...finishInput, details: { outcome: {
+    ...finishInput.details.outcome, interventionTracking: { coverage: 'partial', events: [] } } } });
+  assert.equal(declared.warnings, undefined);
+  const second = manager.start({ ...startInput, issue: 'task-other' });
+  manager.intervention(second.runId, { eventId: 'c'.repeat(64), category: 'other-correction' });
+  const journaled = manager.finish(second.runId, { ...finishInput, details: { ...finishInput.details,
+    findings: [{ id: 'owner-redo', role: 'owner', summary: 'Implemented approach replaced' }] } });
+  assert.equal(journaled.warnings, undefined);
+});

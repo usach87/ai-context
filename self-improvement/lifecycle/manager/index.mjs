@@ -26,6 +26,28 @@ const allowed = {
   ABANDONED: [],
 };
 const json = value => JSON.stringify(value, null, 2) + '\n';
+const ownerRoles = new Set(['owner', 'user']);
+
+// Advisory only: finish never fails on these, and they are not stored in the report.
+export function interventionWarnings(details) {
+  const outcome = details.outcome ?? {};
+  const tracking = outcome.interventionTracking;
+  const warnings = [];
+  if (tracking === undefined && outcome.humanInterventions == null) {
+    warnings.push({ code: 'intervention-tracking-missing',
+      message: 'No intervention tracking was supplied. Record corrective user events with task intervention ' +
+        'and pass outcome.interventionTracking (partial unless the whole run was observed).' });
+  }
+  const findings = (details.findings ?? []).filter(item => ownerRoles.has(item.role.trim().toLowerCase()));
+  if (findings.length && !(tracking?.events?.length) && !(outcome.humanInterventions > 0)) {
+    warnings.push({ code: 'owner-finding-without-intervention', findingIds: findings.map(item => item.id),
+      message: 'Findings raised by the owner or user have no intervention event. If they correct agent work ' +
+        '(defect, rejected implementation, incorrect result), record task intervention before finish; ' +
+        'plan approval, option choice, new scope and a change of the owner\'s own earlier preference ' +
+        'without an agent error are not interventions.' });
+  }
+  return warnings;
+}
 const git = (root, args) => execFileSync('git', args, {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
@@ -225,9 +247,10 @@ export class LifecycleManager {
         } } };
       }
       normalizeOutcome(run.task, details.outcome);
+      const warnings = interventionWarnings(details);
       const report = executeReport(this.project, { action: 'finish', issue: run.issue,
         mode: run.mode, expectedRunId: id, pendingKey: this.pendingKey(id), summary, details, status });
-      return this.summary(this.finalized(run, report));
+      return { ...this.summary(this.finalized(run, report)), ...(warnings.length ? { warnings } : {}) };
     });
   }
   entries(run) {

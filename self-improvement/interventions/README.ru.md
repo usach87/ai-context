@@ -25,6 +25,12 @@ npx --no-install ai-context task intervention --run-id=RUN_ID --event=/tmp/inter
 humanInterventions по уникальным событиям, включая ноль; partial оставляет null.
 Старый формат отчёта со счётчиком остаётся допустимым при отсутствии структурированных данных.
 
+С v0.5.1 `task finish` возвращает рекомендательные `warnings` (не попадают в отчёт и не блокируют):
+`intervention-tracking-missing`, если нет ни журнала, ни outcome.interventionTracking, ни старого
+счётчика humanInterventions, и `owner-finding-without-intervention`, если у замечания с ролью owner
+или user нет события. Проверьте их до preview; согласование, выбор варианта, новый объём и смена
+собственного прежнего выбора владельца без ошибки агента вмешательствами не считаются.
+
 Remote Agent хранит события в контексте задачи и передаёт interventionTracking в details.outcome
 существующего /ai-context report. Доверенная версия пакета в default branch должна поддерживать
 поле. Runner проверяет структуру, но не истинность заявленных событий.
