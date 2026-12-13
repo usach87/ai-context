@@ -106,7 +106,7 @@ Follow the installed Remote Agent protocol to import immutable feedback into the
 with the correction and new bound report (same task ID). If no code changes are needed,
 a feedback-only commit in the same PR may retain the existing bound report. Do not append a
 commit solely for final successful CI; import the verified success in the next ordinary PR.
-At task start, inspect the latest successful trusted reconciliation job (v0.4.11+) and earlier
+At task start, inspect the latest successful trusted reconciliation job (when supported by the installed version) and earlier
 unimported collector envelopes. Import canonical missing events into the current ordinary PR;
 verify parent checksums, current head and identical existing bytes. Explicitly report missing or
 unavailable historical attempts and incomplete windows; never assume READY means full feedback.
@@ -116,7 +116,7 @@ Read latest merged trigger summary; report READY and recommendation ID to owner,
 learning-agent only on explicit user confirmation. Never relax CI or fabricate observations.
 If workflow or authorization fails, report the blocker.
 
-For installed v0.6.0+ PR-level feedback, verify every data.reports binding in the trusted envelope,
+For PR-level Feedback v2, verify every data.reports binding in the trusted envelope,
 not a single top-level runId. Check exact PR/head/attempt, parent checksum, code tree, and canonical
 bytes. Use normalized per-run evidence links for deduplication against legacy records; never synthesize
 or rewrite a canonical group. See the installed feedback and remote README. Do not import v2 into an

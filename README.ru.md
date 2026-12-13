@@ -22,7 +22,6 @@
 AGENTS.md
 docs/
 skills/                  # необязательно
-AI_CONTEXT_CHECKLIST.md
 ```
 
 Затем:
@@ -34,14 +33,13 @@ AI_CONTEXT_CHECKLIST.md
 5. Добавьте 2–5 реальных эталонных примеров.
 6. Добавляйте локальные файлы `AGENTS.md` только там, где полезны дополнительные правила.
 7. Создавайте навыки только для повторяющихся рабочих процессов.
-8. Пройдитесь по `AI_CONTEXT_CHECKLIST.md`.
+8. Проверьте контекст по чек-листу ниже.
 
 ## Рекомендуемая структура
 
 ```text
 your-project/
 ├── AGENTS.md
-├── AI_CONTEXT_CHECKLIST.md
 ├── docs/
 │   ├── architecture.md
 │   ├── project-map.md
@@ -119,135 +117,46 @@ MIT. См. `LICENSE`.
 
 ## Опциональный Self-Improvement Layer
 
-Исходная методология организации контекста и шаблоны остаются доступными без NPM.
-Новый модуль на Node.js 22+ позволяет собирать Task Report v2, статистику Root и сабагентов,
-обратную связь, формировать ограниченные снимки опыта и предложения. Review Gate,
-парные эксперименты, человеческое одобрение и проверка CI предшествуют активации.
-Мониторинг и rollback не изменяют правила автоматически.
+Шаблоны контекста работают без npm. Опциональный toolkit для Node.js 22+ собирает
+Task Reports, телеметрию, Feedback и доказательства выполнения задач. Learning Agent
+по явному запросу формирует гипотезы; независимые Review, Evaluation и человеческое
+одобрение предшествуют активации. Цель — качество и надёжность будущих задач,
+а экономия токенов вторична.
 
 ```sh
-# После создания тега v0.4.9; до релиза закрепите проверенный SHA коммита.
-npm install -D github:usach87/ai-context#v0.4.9
+# Пример: закрепите проверенный опубликованный тег или полный SHA.
+npm install -D github:usach87/ai-context#v0.6.0
 npx --no-install ai-context init
 ```
 
-Инициализация определяет корень вызывающего проекта, создаёт конфигурацию
-`ai-context.config.json`, пример контрольных задач и пять лёгких загрузчиков skills
-в `.agents/skills/`. Существующие инструкции, конфигурацию и skills не перезаписывает.
-Повторный запуск безопасен; весь код и полные skills остаются в установленном пакете.
+Выберите версию в [GitHub Releases](https://github.com/usach87/ai-context/releases).
+Пакет устанавливается из Git, не npm Registry. Init сохраняет существующие инструкции,
+конфигурацию и skills; при opt-in Project Storage добавляет управляемый lifecycle и правило PR.
+Локальные данные остаются вне репозитория; очищенные общие записи передаются обычными PR.
+Сетевого транспорта хранилища, дополнительных LLM-запросов, postinstall, автоматического
+обучения, push, merge и rollback нет.
 
-```json
-{
-  "projectId": "example-project",
-  "modules": { "selfImprovement": true },
-  "storage": { "local": { "path": "~/.local/state/example-project" } },
-  "evaluation": { "controlsPath": "ai-context.controls.json" }
-}
-```
+| Возможность | Руководство |
+|---|---|
+| Управляемая задача, Task Report | [Lifecycle](self-improvement/lifecycle/README.ru.md) |
+| Локальное и Git-native хранилище | [Project Storage](self-improvement/storage/README.ru.md) |
+| CI, PR-level Feedback и дедупликация | [Feedback](self-improvement/feedback/README.ru.md) |
+| Учёт вмешательств | [Human Intervention Tracking](self-improvement/interventions/README.ru.md) |
+| Телеметрия и health check | [Telemetry](self-improvement/telemetry/README.ru.md) |
+| Remote Agent и CI reconciliation | [Remote Agent](self-improvement/remote/README.ru.md) |
+| Триггеры и переносимое обучение | [Trigger](self-improvement/triggers/README.ru.md), [Learning](self-improvement/learning/README.ru.md) |
+| Проверка, активация и мониторинг | [Evaluation](self-improvement/evaluation/README.ru.md), [Activation](self-improvement/activation/README.ru.md), [Monitoring](self-improvement/monitoring/README.ru.md) |
 
-Отчёты и артефакты каждого проекта хранятся локально вне проекта. Для независимых от
-GitHub задач используйте `--task-id=ID`; для задач с Issue — `--issue=N`.
-Для обычных задач без поддерживаемой трассы команды `report` и `task start` автоматически выбирают manual; при необходимости укажите `--mode=manual` явно. Для низкоуровневых команд сохраняйте один режим между start и finish. Проблема с чтением трассы не блокирует отчёт:
-токены остаются неизвестными, а не нулевыми. GitHub feedback и проверка активации
-опциональны и требуют настройки репозитория, ветки, workflow и обязательных CI jobs.
+Выбирайте способ работы по возможностям агента: доверенный checkout с Git/Node.js
+использует CLI; агент только с GitHub API — опциональный доверенный Remote workflow.
+Codex и Claude Code — необязательные адаптеры телеметрии. Manual означает неизвестную
+телеметрию, а не отсутствие качества. Evaluation требует реальные независимые сопоставимые
+сессии с доказательством модели.
 
-Жизненный цикл:
+[Полное техническое руководство](self-improvement/README.ru.md) · [English](self-improvement/README.md)
 
-1. Reporting → Telemetry → Feedback: зафиксировать факты, критерии, доказательства,
-   версию ai-context, результаты и неизвестные значения.
-2. Learning: по явному запросу подготовить snapshot и предложение PROPOSED, не менять код.
-3. Review: независимая проверка шести критериев относительно чистого Git HEAD.
-4. Evaluation: зафиксировать план, пакет, критерии и контрольные задания до эксперимента;
-   сравнить реальные отдельные сессии baseline/candidate с независимым QA.
-5. Activation: только после PASS_FOR_APPROVAL человек подтверждает SHA в локальном
-   терминале, создаёт PR и вручную сливает после успешных проверок.
-6. Monitoring: наблюдать сопоставимые задачи и регрессии; при необходимости
-   рекомендовать ручной rollback через отдельный revert PR.
+## История изменений
 
-Команды: `ai-context report start|finish`, `feedback record|sync|list`,
-`learning prepare|propose`, `review prepare|record`,
-`evaluation prepare|trial-evidence|verify-output|record|inspect`, `activation preview|approve|reject|cancel|link|ready|activate|history|prepare-rollback|preview-rollback|approve-rollback|ready-rollback|rollback`,
-`monitoring prepare|measure|history`. Используйте `npx --no-install ai-context`.
-Подключайте только нужный skill, например `learning-agent` при ретроспективе
-(полная инструкция: `npx --no-install ai-context skill learning-agent`).
-Не загружайте все инструкции в каждую сессию.
-
-### Данные, обновление и ограничения
-
-- LocalStorage сохраняет совместимые имена архивов v2 и append-only feedback,
-  блокирует конфликтующие immutable-записи и изолирует разные проекты.
-- Завершайте активные задачи до обновления зависимости, закрепляйте тег/SHA в lockfile,
-  затем запускайте init повторно. Для исторических экспериментов сохраняйте исходную
-  версию пакета и baseline; разные версии не смешиваются в одном эксперименте.
-- Модуль хранения не отправляет артефакты в сеть. Не записывайте секреты, личные данные и сырые трассы.
-  Локальные аттестации и SHA не являются аутентификацией человека; CLI не заменяет
-  контроль доступа и защиту ветки GitHub.
-- Нет самостоятельного LLM/backend, автоматического обучения, postinstall,
-  публикации в NPM Registry, авто-merge или автоматического rollback.
-- Project Storage v0.3.0: опциональный экспорт очищенного опыта в `.ai-context/`
-  каждого проекта. Обычные PR передают записи через Git, пакет не пишет в удалённый
-  репозиторий. При включении init добавляет skill task-reporting и маркированное правило
-  в AGENTS.md. Подробности: [Project Storage](self-improvement/storage/README.ru.md).
-
-[Техническое руководство](self-improvement/README.ru.md) ([EN](self-improvement/README.md)) содержит полный контракт
-конфигурации, синтетические JSON-примеры, порядок запуска каждого gate, структуру
-хранилища и ограничения.
-
-## Lifecycle Manager
-
-В v0.3.0 добавлен детерминированный локальный оркестратор задач. Существующий skill `task-reporting` вызывается через AGENTS.md и использует `task start`, `task context`, `task finish`, `task preview`, `task export`, `task validate`, `task status`, `task resume`, `task abandon`. Без дополнительных LLM-запросов, hooks, фоновых процессов, удалённой записи, автоматического изменения инструкций или merge. [Руководство](self-improvement/lifecycle/README.ru.md).
-
-## Trigger Engine (v0.4.0)
-
-Опциональные детерминированные рекомендации по закоммиченным данным Project Storage: новые уникальные задачи, неуспешные тесты/CI и ручные вмешательства. Skill task-reporting проверяет пороги в начале задачи; автоматического обучения и сетевых запросов нет. Завершённая ретроспектива закрывает только реально выбранные доказательства после merge. [Руководство](self-improvement/triggers/README.ru.md).
-
-## Цель Self-Improvement (v0.4.1)
-
-Главная цель — находить и проверять полезные улучшения для будущих задач: качество,
-надёжность, полнота проверок, сокращение повторной работы и лишних вмешательств.
-Экономия токенов — дополнительный эффект, а не обязательный критерий. Рост расхода или
-отсутствие телеметрии сами по себе не обесценивают проверенное улучшение. Сбор токенов
-работает best effort; его можно отключить. См. [Self-Improvement](self-improvement/README.ru.md) ([EN](self-improvement/README.md)).
-
-## Feedback Lifecycle (v0.4.2)
-
-Привязка отчёта к дереву кода, сбор фактического CI/ревью по точному PR head через read-only gh, очищенные batch с явным экспортом без исходного локального архива. Опциональная проверка в начале задачи. [Руководство](self-improvement/feedback/README.ru.md).
-
-## Activation / Rollback (v0.4.3)
-
-Кандидат с Project Storage состоит ровно из двух линейных коммитов: один согласованный файл, затем привязанный Task Report и опциональный feedback предыдущих задач. Evaluation и человек одобряют итоговый SHA. Откат требует отдельного человеческого одобрения и проверки CI до merge. [Руководство](self-improvement/activation/README.ru.md).
-
-## Evaluation Hardening (v0.4.4)
-
-Отпечатки деревьев кода и наблюдаемой среды, явно заданные условия trial, контроль начала/завершения, хэш результата и привязка независимого QA. Целевая метрика качества или процесса выбирается до эксперимента. Экономия токенов не обязательна. [Руководство](self-improvement/evaluation/README.ru.md).
-
-## Portable Learning State (v0.4.5)
-
-В Git сохраняется компактный рецепт снимка и предложение. В другом клоне восстанавливаем точный снимок и предложение из истории Git, затем выполняем новое независимое ревью актуального baseline. Без синхронизации локальных хранилищ и разрешений на активацию. [Руководство](self-improvement/learning/README.ru.md).
-
-## Monitoring Integration (v0.4.6)
-
-Оценка качества будущих задач по отчётам и feedback из общей базовой ветки после локально проверенной активации. Очищенные результаты доступны в любом клоне без переноса разрешений. [Руководство](self-improvement/monitoring/README.ru.md).
-
-## Full E2E (v0.4.7)
-
-`npm run test:e2e` в исходном репозитории: две задачи для тестового trigger, пять синтетических наблюдений в каждой когорте Monitoring, восстановление learning в новом клоне, review, trial reports, approval, тестовые ответы GitHub, activation и rollback. Реальные Git-операции, без LLM-запросов. Входит в `npm test`; рабочие пороги не изменены.
-
-## Remote Agent reporting (v0.4.8)
-
-Опциональный read-only workflow по комментарию в Draft PR формирует канонический manual report с привязкой к точному коду, без выполнения кода PR, LLM и автоматического push. [Руководство](self-improvement/remote/README.ru.md) · [EN](self-improvement/remote/README.md).
-
-## Независимость от агента
-
-Выбирайте способ отчётности по возможностям, а не по названию агента. Доверенный Git/Node.js
-checkout использует локальный CLI; агент только с GitHub API может использовать опциональный
-Remote Agent workflow после установки в default branch проекта. Обычный lifecycle, отчёты,
-хранение, feedback и learning не требуют конкретного поставщика LLM.
-Команды `task start` и низкоуровневые `report start/finish` по умолчанию выбирают auto:
-поддерживаемый адаптер распознанной сессии, иначе manual. Manual означает неизвестные
-session/model/token usage, а не обязательное выполнение человеком. При необходимости
-явно указывайте `--mode=manual` в обеих низкоуровневых командах.
-Codex и Claude Code — текущие опциональные адаптеры интерактивных трасс, а не обязательные зависимости.
-Controlled Evaluation по-прежнему требует реальных независимых сопоставимых сессий
-с наблюдаемой моделью; без совместимого адаптера такие trials недоступны.
-Подробнее: [Адаптеры телеметрии](self-improvement/telemetry/README.ru.md).
+[CHANGELOG](CHANGELOG.md) · [GitHub Releases](https://github.com/usach87/ai-context/releases).
+Активная документация описывает текущие возможности; для исторического контракта используйте
+README на закреплённом теге.

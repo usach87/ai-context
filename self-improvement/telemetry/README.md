@@ -40,12 +40,11 @@ can contribute real quality evidence to learning and task-volume triggers. Contr
 interactive-session Monitoring cohorts require genuine matching model/session evidence; they do not
 accept manual reports as a substitute.
 
-## Streaming trace reading (v0.5.0)
+## Streaming trace reading
 
 Adapters stream traces line by line and parse only relevant lines (Codex: token_usage_record,
 turn_context and tool calls; Claude Code: assistant records and subagent launches), so memory
-depends on selected events, not on trace size. The former 32 MB root / 64 MB total limits are
-replaced by guards: 64 MB per line, 2 GB read per task and 512 child traces; exceeding a guard
+depends on selected events, not on trace size. Current guards: 64 MB per line, 2 GB read per task and 512 child traces; exceeding a guard
 still yields `scan-limit` (unknown usage), never a crash or a guess.
 
 The start boundary is the byte offset after the last complete line plus the SHA-256 of the bytes
@@ -59,7 +58,7 @@ session_meta are still read with the root-turn rule. Reader contract for built-i
 `actions(marker, trace)`, `model(marker, trace)`. Legacy array-based exports in `codex.mjs`
 remain for API users. Finish active runs before upgrading.
 
-## Telemetry health and evaluation preflight (v0.5.1)
+## Telemetry health and evaluation preflight
 
 ```sh
 npx --no-install ai-context telemetry health

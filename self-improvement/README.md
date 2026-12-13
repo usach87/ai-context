@@ -13,8 +13,8 @@ Requires Node.js 22+, npm and (for review/evaluation/activation) Git. GitHub fee
 activation additionally require authenticated read-only access through the `gh` CLI.
 
 ```sh
-# Once the v0.4.9 Git tag exists (not an npm Registry publication):
-npm install -D github:usach87/ai-context#v0.4.9
+# Example: pin a reviewed published tag or full commit SHA.
+npm install -D github:usach87/ai-context#v0.6.0
 npx --no-install ai-context init
 ```
 
@@ -83,6 +83,10 @@ edit an ownership marker merely to bypass isolation.
 | activation/ | Human TTY approval, exact PR/CI/merge verification, rollback receipts |
 | monitoring/ | Fixed observational windows, comparable outcomes, regression guardrails |
 | storage/ | LocalStorage adapter, keyed reads, list, immutable create, append, locking |
+| lifecycle/ | Managed task state, export and recovery |
+| triggers/ | Deterministic retrospective recommendations |
+| remote/ | Trusted read-only GitHub Actions report and CI collectors |
+| interventions/ | Corrective user events, explicit coverage |
 | skills/ | Canonical on-demand process instructions |
 
 ```text
@@ -95,6 +99,14 @@ Task Report v2 + feedback (immutable evidence)
 
 Failure, unknown results, missing independence/evidence or equal performance do not authorize
 a candidate. Each gate is distinct; a pass never implies the next gate passed.
+
+## Ordinary tasks and reporting routes
+
+Use [Lifecycle Manager](lifecycle/README.md) through task-reporting for ordinary tasks.
+It manages run state, exact preview/export, checkout isolation and recovery. The low-level
+commands below are for standalone operations and evaluation; do not mix both routes for the
+same run. GitHub-API-only agents may use the [Remote Agent](remote/README.md) read-only
+workflow installed on the trusted default branch. It does not execute PR code or call LLMs.
 
 ## 1. Reporting and telemetry
 
@@ -149,6 +161,17 @@ The report stores the installed package version, task category/criteria and Git/
 fingerprint. A version change mid-task is rejected. Manual reports have no observed model/usage,
 are included in learning snapshots but are not evaluation or monitoring trials.
 
+Ordinary report start/finish and task start default to auto: use a recognized Codex or Claude
+Code session, otherwise manual. Explicit codex/claude/manual modes remain available; use the
+same low-level mode at both boundaries. telemetry.enabled=false disables token capture, not
+interactive identity requirements. Missing, invalid or changed traces leave usage unknown without
+blocking ordinary reports. Do not reconstruct a missed start or launch extra sessions solely for
+tokens. telemetry distinguishes observed/unavailable/disabled; observed does not mean full cost.
+[Telemetry adapters, streaming limits and health checks](telemetry/README.md) define the current contract.
+
+Record corrective user events via [Human Intervention Tracking](interventions/README.md).
+Complete coverage requires a fully observed run; partial coverage does not turn unknown into zero.
+
 ## 2. Feedback
 
 After finishing, use the exact runId in the immutable report. Use a sanitized separate feedback file:
@@ -170,7 +193,17 @@ Manual types: user-feedback (accepted/rejected/needs-changes), review-finding
 GitHub metadata excludes review bodies, raw logs, authors and credentials; the run cannot be
 rebound to a different PR/head. Events are deduplicated and original reports never rewritten.
 
+Project Storage uses shared PR-level Feedback v2 while retaining v1. Normalization preserves
+stable per-run evidence links; distinct CI attempts remain distinct. [Feedback Lifecycle](feedback/README.md)
+covers pending/collect/sync/preview/export, and [Remote Agent](remote/README.md) covers exact
+CI collection and reconciliation. Import verified evidence through ordinary PRs. Upgrade readers before writing v2.
+
 ## 3. Learning proposals (only on request)
+
+[Trigger Engine](triggers/README.md) checks merged evidence and recommends retrospectives,
+never automatically starts learning. Export the portable snapshot recipe before proposals and
+retrospective. [Learning State](learning/README.md) describes restoration in another clone and
+fresh independent review. Local approvals are not imported.
 
 Activate the `learning-agent` skill or run:
 
@@ -234,10 +267,10 @@ npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --m
 
 The frozen plan contains model, settings/environment, package version, exact commits,
 instruction hashes, target tasks and baseline-owned controls, criteria and numeric trial slots.
-Since v0.4.4 it also freezes content-tree fingerprints, observable runtime, declared context, participant
+It also freezes content-tree fingerprints, observable runtime, declared context, participant
 references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md) ([RU](evaluation/README.ru.md)).
 For each task, execute two separate fresh sessions using the same supported trace adapter
-(currently Codex), one on the exact baseline and one
+(Codex or Claude Code), one on the exact baseline and one
 on the exact candidate, identical settings/permissions and criteria, no cross-arm context.
 Use the **trusted baseline CLI by absolute path**, working in the trial worktree.
 Use the task JSON `{ "category": "evaluation:PLAN_ID:TASK_ID", "complexity": null,
@@ -311,6 +344,10 @@ task selection avoids cherry-picking retries. Distinguish unknown from success. 
 are provisional and observational, not causal. Report degradation and recommend independent
 investigation/manual rollback, never automatically roll back.
 
+Shared Monitoring reads committed reports/feedback from the configured merged base.
+Retain verified local activation receipts; export the activation observation, plan and result
+in that order. See [Monitoring](monitoring/README.md).
+
 ## Local storage and compatibility
 
 ```text
@@ -357,105 +394,30 @@ with the same OS identity. Filesystem integrity hashes are not signatures. A wor
 sandbox. Use independent contexts, restrictive permissions, trusted CLI and clean baseline,
 an isolated no-secrets evaluation environment and human-only decisions. Protect control
 catalogs, governance/config, package and CI files from learning-driven modification.
-This pilot does not execute LLMs/trials itself, require GitHub for local learning, enforce host GitHub settings, or guarantee compatibility with future Codex
+This pilot does not execute LLMs/trials itself, require GitHub for local learning, enforce host GitHub settings, or guarantee compatibility with future provider
 trace formats. If evidence, access or independent QA is unavailable, abstain.
 
-## Task Lifecycle Manager (v0.3.0)
+## Integration verification
 
-For normal tasks use the [Lifecycle Manager](lifecycle/README.md) ([RU](lifecycle/README.ru.md)) via the updated task-reporting skill. It wraps the existing reporting and storage operations with per-run state, exact preview confirmation, checkout isolation and explicit recovery. The low-level commands documented above remain available for standalone operations and evaluation trials; do not mix low-level reporting and managed reporting for the same run. No automatic learning or hooks.
-
-## Trigger Engine (v0.4.0)
-
-See the [Trigger Engine guide](triggers/README.md) ([RU](triggers/README.ru.md)) for opt-in policy, read-only base checks, explicit preparation/recording and Git-native retrospective history. Recommendations do not invoke Learning Agent or authorize improvements.
-
-## Quality-first policy (v0.4.1)
-
-The purpose of learning is useful, evidence-backed improvements to future task outcomes,
-including correctness, reliability, verification, fewer revisions/interventions and fewer unresolved
-findings. Token savings are a possible secondary benefit, not the optimization objective. A justified
-proposal and independently verified improvement do not require a reduction in tokens.
-
-`task start` and `report start/finish` default to auto mode: a recognized supported session selects
-its trace adapter; otherwise manual. Explicit `--mode=codex` and `--mode=claude` are supported.
-`--mode=manual` remains explicit. Missing, unreadable, ambiguous or changed traces do not prevent
-ordinary report finalization. If start capture failed, later token data cannot reconstruct that boundary.
-Optional `telemetry.enabled: false` disables token collection. Session identity remains required for an
-explicit interactive adapter run; independent evaluation still needs comparable, actual sessions and model evidence.
-Explicit evaluation trials may read the root trace for model identity even with token capture disabled.
-Do not start extra sessions solely to obtain token counts.
-
-New reports optionally contain `telemetry: {status, reason}`. `observed` means compatible records
-were captured before finish, not full cost or complete child coverage. `unavailable` and `disabled`
-carry fixed reason codes and null usage. Old v2 artifacts without this field remain valid and immutable.
-Root trace reads are limited to 32 MiB per file, 64 MiB and 512 candidate files per finish scan;
-recently modified traces only. These limits, concurrent appends and reused agents can affect coverage.
-Missing/corrupt token archives do not block quality monitoring. New monitoring plans default to success;
-revisions, interventions and unresolved findings can be primary instead. Token comparisons are diagnostic
-only. Existing token-primary plans are interpreted using success for the overall verdict.
-
-## Feedback Lifecycle (v0.4.2)
-
-See [Feedback Lifecycle](feedback/README.md) ([RU](feedback/README.ru.md)) for code-tree binding, shared PR observations, preview/export, bounded optional sync, and stronger ordinary-PR CI validation. Keep original local feedback commands for local-only projects. Activation/rollback supports shared reports since v0.4.3; shared monitoring reads committed evidence since v0.4.6.
-
-## Portable Learning State (v0.4.5)
-
-Shared prepare returns an immutable snapshot recipe artifact. Preview/export the recipe before proposals, then publish through the ordinary reviewed PR. In another clone use learning status/restore --proposal=ID, then fresh review on current baseline. No import of private gates. [Guide](learning/README.md) · [RU](learning/README.ru.md).
-
-## Monitoring Integration (v0.4.6)
-
-Shared projects measure committed reports/feedback on the configured merged base, not the local archive. Preserve trusted local activation receipts. Export activation observation, monitoring plan, then result in ordinary PRs. `monitoring history` reads sanitized shared observations from any clone. [Guide](monitoring/README.md) · [RU](monitoring/README.ru.md).
-
-## Full E2E (v0.4.7)
-
-`npm run test:e2e` tests the complete integration workflow in disposable repositories. The test trigger threshold is two; monitoring samples are synthetic and retain production minimums. Git operations are real; sessions, review/approval and GitHub responses are fixtures, not proof of live agent improvement. No consumer files or remote PRs are modified by the test.
+In the source repository, `npm test` includes the disposable Full E2E; run it separately with
+`npm run test:e2e`. Git operations are real; sessions, QA, approvals and GitHub responses are
+fixtures. No model calls or consumer repository changes. Test thresholds do not change production
+policy. The fixture is not proof of real-world improvement.
 
 ## Detailed guides
 
-| Module | English | Russian |
-|---|---|---|
-| Project Storage | [EN](storage/README.md) | [RU](storage/README.ru.md) |
-| Lifecycle Manager | [EN](lifecycle/README.md) | [RU](lifecycle/README.ru.md) |
-| Trigger Engine | [EN](triggers/README.md) | [RU](triggers/README.ru.md) |
-| Feedback Lifecycle | [EN](feedback/README.md) | [RU](feedback/README.ru.md) |
-| Evaluation | [EN](evaluation/README.md) | [RU](evaluation/README.ru.md) |
-| Activation / Rollback | [EN](activation/README.md) | [RU](activation/README.ru.md) |
-| Portable Learning State | [EN](learning/README.md) | [RU](learning/README.ru.md) |
-| Monitoring | [EN](monitoring/README.md) | [RU](monitoring/README.ru.md) |
-| Remote Agent | [EN](remote/README.md) | [RU](remote/README.ru.md) |
+| Module | Guide |
+|---|---|
+| Project Storage | [EN](storage/README.md) · [RU](storage/README.ru.md) |
+| Lifecycle Manager | [EN](lifecycle/README.md) · [RU](lifecycle/README.ru.md) |
+| Trigger Engine | [EN](triggers/README.md) · [RU](triggers/README.ru.md) |
+| Feedback Lifecycle | [EN](feedback/README.md) · [RU](feedback/README.ru.md) |
+| Human Intervention Tracking | [EN](interventions/README.md) · [RU](interventions/README.ru.md) |
+| Telemetry | [EN](telemetry/README.md) · [RU](telemetry/README.ru.md) |
+| Evaluation | [EN](evaluation/README.md) · [RU](evaluation/README.ru.md) |
+| Activation / Rollback | [EN](activation/README.md) · [RU](activation/README.ru.md) |
+| Portable Learning State | [EN](learning/README.md) · [RU](learning/README.ru.md) |
+| Monitoring | [EN](monitoring/README.md) · [RU](monitoring/README.ru.md) |
+| Remote Agent | [EN](remote/README.md) · [RU](remote/README.ru.md) |
 
-[Project README](../README.md) · [Русский обзор](README.ru.md)
-
-## Remote Agent reporting (v0.4.8)
-
-Optional read-only Draft PR comment workflow creates a canonical manual report bound to exact code without executing PR code, calling LLMs or pushing. [Guide](remote/README.md) · [RU](remote/README.ru.md).
-
-## Agent-independent operation
-
-Choose the reporting route by capabilities, never the agent's brand. A trusted Git/Node.js
-checkout uses the local CLI; a GitHub-API-only agent can use the optional Remote Agent
-workflow after it has been installed on the consumer's default branch. The ordinary task
-lifecycle, reports, storage, feedback and learning do not require a particular LLM vendor.
-Both `task start` and low-level `report start/finish` default to auto: use a recognized
-supported trace adapter, otherwise manual. Manual means unknown session/model/token usage,
-not a human-only task. Use explicit `--mode=manual` at both low-level boundaries if needed.
-Codex and Claude Code are the current optional interactive trace adapters, not runtime dependencies.
-Controlled evaluation still requires genuine independent comparable interactive trials and
-observed model evidence; agents without a compatible adapter cannot execute these trials.
-See [Telemetry adapters](telemetry/README.md) for the current boundary and limitations.
-
-### Automated CI feedback and trigger checks (v0.4.10)
-
-Optional read-only GitHub Actions consumer workflow captures exact CI attempts and publishes merged READY recommendations; agents import feedback into normal reviewed PRs. Learning Agent still requires explicit confirmation. [Setup and protocol](remote/README.md#automated-ci-feedback-and-ready-notifications-v0410).
-
-### CI Feedback reconciliation (v0.4.11)
-
-Read-only bounded CI attempt inventory and exact canonical backfill compare against committed storage, expose coverage gaps and allow agents to import missing events into ordinary PRs. [Protocol](remote/README.md#ci-feedback-reconciliation-and-historical-backfill-v0411).
-
-## Human Intervention Tracking (v0.4.12)
-
-See [the tracking contract](interventions/README.md) for recording corrective user events, explicit coverage, stable IDs and append-only historical reconciliation.
-
-### PR-level Feedback v0.6.0
-
-See [Feedback Lifecycle](feedback/README.md) for shared GitHub observations, v1/v2 normalization,
-per-run retrospective coverage and compatibility. Upgrade readers before exporting v2.
+[Project README](../README.md) · [CHANGELOG](../CHANGELOG.md)

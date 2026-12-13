@@ -1,4 +1,4 @@
-# Evaluation Hardening v0.4.4
+# Evaluation
 
 Goal: sufficient evidence of a useful improvement for future tasks, not token savings or statistical
 proof. The package does not run LLMs or approve changes. Evaluation is explicit, under the existing

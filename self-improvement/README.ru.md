@@ -18,8 +18,8 @@ LLM, автономный тренер модели или backend-сервис.
 и Activation также нужен авторизованный доступ на чтение через CLI gh.
 
 ```sh
-# После создания Git-тега v0.4.9 (не публикация в npm Registry):
-npm install -D github:usach87/ai-context#v0.4.9
+# Пример: закрепите проверенный опубликованный тег или полный SHA.
+npm install -D github:usach87/ai-context#v0.6.0
 npx --no-install ai-context init
 ```
 
@@ -98,6 +98,8 @@ CI проверка отклоняется. Не храните credentials в �
 | storage/ | Local Storage, Git-native Project Storage, неизменяемые записи, блокировки |
 | lifecycle/ | Управляемый жизненный цикл задачи и восстановление |
 | triggers/ | Детерминированные рекомендации ретроспективы |
+| remote/ | Доверенные read-only сборщики отчётов и CI в GitHub Actions |
+| interventions/ | Корректирующие события пользователя и полнота наблюдений |
 | skills/ | Канонические инструкции, загружаемые по необходимости |
 
 ```text
@@ -112,6 +114,14 @@ Task Report v2 + feedback (неизменяемые доказательства
 Ошибки, неизвестные результаты, отсутствие независимости/доказательств и отсутствие измеримого
 улучшения не дают права на активацию кандидата. Каждый gate отдельный: успешное прохождение
 одного не означает прохождение следующего.
+
+## Обычная задача и выбор способа отчётности
+
+Используйте [Lifecycle Manager](lifecycle/README.ru.md) через task-reporting для обычных задач.
+Он управляет состоянием run, точным preview/export, изоляцией checkout и восстановлением.
+Низкоуровневые команды ниже предназначены для отдельных операций и Evaluation: не смешивайте
+их с managed reporting в одном run. Если нет доверенного checkout, используйте [Remote Agent](remote/README.ru.md)
+с установленным в default branch read-only workflow. Он не выполняет код PR и не вызывает LLM.
 
 ## 1. Reporting и телеметрия
 
@@ -171,6 +181,18 @@ usage неизвестным, не блокируя обычный отчёт о
 Изменение версии в ходе задачи отклоняется. Manual reports не содержат наблюдаемую модель и usage:
 они входят в Learning Snapshot, но не в Evaluation trials или Monitoring.
 
+Обычные report start/finish и task start по умолчанию auto: распознанная поддерживаемая
+сессия выбирает адаптер Codex или Claude Code, иначе manual. Явные режимы codex/claude/manual
+доступны; для low-level используйте один режим на обеих границах. telemetry.enabled=false
+отключает токенный сбор, но не требования идентичности интерактивной сессии. Отсутствие,
+повреждение или изменение трассы оставляет usage неизвестным, не блокируя обычный отчёт.
+Не реконструируйте незафиксированный start и не запускайте дополнительные сессии ради токенов.
+Поле telemetry различает observed/unavailable/disabled; observed не означает полный расход.
+[Адаптеры, потоковые лимиты и health check](telemetry/README.ru.md) — канонический контракт.
+
+Для корректирующих событий пользователя используйте [Human Intervention Tracking](interventions/README.ru.md).
+Complete означает полный наблюдаемый run; partial не превращает неизвестный счётчик в ноль.
+
 ## 2. Feedback
 
 После завершения используйте точный runId неизменяемого отчёта. Создайте отдельный очищенный
@@ -195,7 +217,18 @@ npx --no-install ai-context feedback sync --task-id=fix-example --run-id=RUN_ID 
 не переписывается. Для Project Storage используйте [Feedback Lifecycle](feedback/README.ru.md):
 pending, collect, sync-pending, record-shared, preview/export и опциональный autoSync.
 
+Project Storage использует общие PR-level записи Feedback v2 и сохраняет старые v1.
+Нормализация обеспечивает стабильные связи по run; CI attempts не объединяются.
+[Feedback Lifecycle](feedback/README.ru.md) описывает pending/collect/sync/preview/export;
+[Remote Agent](remote/README.ru.md) — точный CI collector и reconciliation. Импортируйте
+только проверенные данные обычным PR. Обновите читателей до записи v2.
+
 ## 3. Learning proposals (только по запросу)
+
+[Trigger Engine](triggers/README.ru.md) проверяет merged evidence и рекомендует ретроспективу,
+не запуская обучение автоматически. Экспортируйте portable snapshot recipe до предложений
+и ретроспективы. [Learning State](learning/README.ru.md) описывает восстановление в новом клоне
+и повторное независимое Review. Локальные разрешения не импортируются.
 
 Активируйте skill learning-agent или выполните:
 
@@ -265,7 +298,7 @@ npx --no-install ai-context evaluation prepare --proposal=ID --candidate=SHA --m
 
 Замороженный план содержит модель, settings/environment, версию пакета, точные коммиты,
 хэши инструкций, target tasks и baseline-owned controls, критерии и числовые trial slots.
-С v0.4.4 дополнительно фиксируются отпечатки содержательных деревьев, наблюдаемой среды,
+Дополнительно фиксируются отпечатки содержательных деревьев, наблюдаемой среды,
 заявленный контекст, ссылки участников, защищённые файлы контекста и выбранная метрика.
 Подробнее: [Evaluation Hardening](evaluation/README.ru.md).
 
@@ -364,6 +397,10 @@ ai-context должны соответствовать плану; отбор п
 не причинные. Сообщайте об ухудшении и рекомендуйте независимый разбор/ручной откат,
 никогда не откатывайте автоматически.
 
+Shared Monitoring читает committed reports/feedback из настроенного merged base.
+Сохраните проверенные локальные подтверждения активации; экспортируйте observation,
+plan и result в этом порядке. [Руководство Monitoring](monitoring/README.ru.md).
+
 ## Local Storage и совместимость
 
 ```text
@@ -413,145 +450,30 @@ Worktree не песочница. Используйте независимые 
 чистый baseline, изолированную среду без секретов и решения только человека.
 Защищайте controls, governance/config, package и CI от изменений learning-механизмом.
 Пакет не запускает LLM/trials сам, не требует GitHub для локального обучения, не обеспечивает
-настройки защиты GitHub и не гарантирует совместимость будущих форматов Codex.
+настройки защиты GitHub и не гарантирует совместимость будущих форматов трасс.
 Если доказательства, доступ или независимый QA недоступны, воздержитесь от одобрения.
 
-## Task Lifecycle Manager (v0.3.0)
+## Проверка интеграции
 
-Для обычных задач используйте [Lifecycle Manager](lifecycle/README.ru.md) через task-reporting.
-Он оборачивает reporting и storage состоянием запуска, подтверждением точного preview,
-изоляцией checkout и явным восстановлением. Низкоуровневые команды выше доступны для
-отдельных операций и Evaluation; не смешивайте managed и low-level reporting одного запуска.
-Нет автоматического обучения или hooks.
-
-## Trigger Engine (v0.4.0)
-
-[Руководство Trigger Engine](triggers/README.ru.md) описывает opt-in policy, чтение базовой
-ветки, явные prepare/record и Git-native историю ретроспектив. Рекомендации не запускают
-Learning Agent и не дают разрешения на изменения.
-
-## Приоритет качества (v0.4.1)
-
-Цель обучения — обоснованные полезные изменения будущих задач: корректность, надёжность,
-проверки, меньше исправлений/вмешательств и нерешённых замечаний. Экономия токенов —
-возможный вторичный эффект, не цель оптимизации. Обоснованное предложение и независимо
-проверенное улучшение не требуют снижения токенов.
-
-task start и report start/finish по умолчанию auto: при распознанной поддерживаемой сессии
-выбирается её адаптер, иначе manual. Явный --mode=codex остаётся совместимым.
---mode=manual остаётся явным. Отсутствующая, нечитаемая, неоднозначная или изменившаяся трасса
-не мешает обычному завершению отчёта. При неудачной фиксации старта поздние данные не могут
-восстановить границу. telemetry.enabled: false отключает токенный сбор. Для явного интерактивного режима
-по-прежнему нужна идентичность сессии; независимая Evaluation требует сопоставимых реальных
-сессий и доказательства модели. Явные trials могут читать root trace для модели даже при
-отключённых токенах. Не запускайте дополнительные сессии только ради подсчёта токенов.
-
-Новые отчёты опционально содержат telemetry: {status, reason}. observed — совместимые записи
-до finish, не полный расход или полное покрытие подагентов. unavailable и disabled содержат
-фиксированную причину и null usage. Старые v2 без поля остаются валидными и неизменяемыми.
-Чтение root trace ограничено 32 МиБ на файл, 64 МиБ и 512 кандидатами за finish scan;
-только недавно изменённые трассы. Лимиты, параллельные записи и повторное использование
-агентов влияют на покрытие. Отсутствующие или повреждённые архивы токенов не блокируют
-Monitoring качества. Новые планы используют success по умолчанию; revisions, interventions
-и unresolved также могут быть основными. Сравнение токенов только диагностическое.
-Старые планы с токенами в качестве primary интерпретируются через success для общего вердикта.
-
-## Feedback Lifecycle (v0.4.2)
-
-[Руководство Feedback Lifecycle](feedback/README.ru.md): привязка к дереву кода,
-общие PR observations, preview/export, ограниченный опциональный sync и строгая проверка
-обычных PR в CI. Исходные локальные команды сохраняются для local-only.
-С v0.4.3 Activation/Rollback поддерживают shared reports, с v0.4.6 Monitoring читает committed evidence.
-
-## Activation / Rollback / CI Compatibility (v0.4.3)
-
-[Руководство Activation / Rollback](activation/README.ru.md): контракт двух коммитов для
-Project Storage, точный SHA, ручное одобрение, обязательный CI и подтверждение merge/отката.
-Для local-only остаётся один коммит. История сохраняется.
-
-## Evaluation Hardening (v0.4.4)
-
-[Руководство Evaluation](evaluation/README.ru.md): фиксированные условия, проверка start/end,
-хэш результатов, привязка независимого QA, критерии качества и метрики процесса.
-Не требуется экономия токенов.
-
-## Portable Learning State (v0.4.5)
-
-Shared prepare возвращает неизменяемый artifact рецепта snapshot. Preview/export рецепта
-до предложений; затем публикация обычным reviewed PR. В другом клоне выполните
-learning status/restore --proposal=ID, затем новое Review актуального baseline.
-Приватные gates не импортируются. [Руководство](learning/README.ru.md).
-
-## Monitoring Integration (v0.4.6)
-
-Shared-проекты оценивают committed reports/feedback на настроенном merged base, не локальный
-архив. Сохраните доверенные локальные подтверждения Activation. Экспортируйте observation
-активации, затем monitoring plan, затем result обычными PR. Команда monitoring history
-читает очищенные общие наблюдения из любого клона. [Руководство](monitoring/README.ru.md).
-
-## Full E2E (v0.4.7)
-
-```sh
-npm run test:e2e
-```
-
-Сквозной сценарий в исходном репозитории проверяет интеграцию в одноразовых Git-репозиториях.
-Тестовый порог trigger — две управляемые задачи; синтетические выборки Monitoring сохраняют
-рабочие минимумы (пять наблюдений на группу). Проверяются Feedback, Trigger, восстановление
-Learning State в новом клоне, Review, trial reports, QA, Approval, CI, Activation,
-Monitoring, обнаружение регрессии и Rollback с сохранением накопленного опыта.
-Git-операции настоящие; сессии, заключения агентов, одобрения и GitHub API — фикстуры.
-Это не доказательство пользы в реальном проекте. Тест не вызывает LLM и не меняет потребительские
-репозитории или удалённые PR. Входит в npm test; рабочие пороги не меняются.
+В исходном репозитории `npm test` включает disposable Full E2E; отдельно — `npm run test:e2e`.
+Настоящие Git-операции, синтетические сессии/QA/одобрения и ответы GitHub; без LLM и изменения
+потребительских репозиториев. Тестовые пороги не меняют рабочие. Это не доказательство
+пользы изменений в реальном проекте.
 
 ## Подробные руководства
 
-| Модуль | RU | EN |
-|---|---|---|
-| Project Storage | [Русский](storage/README.ru.md) | [English](storage/README.md) |
-| Lifecycle Manager | [Русский](lifecycle/README.ru.md) | [English](lifecycle/README.md) |
-| Trigger Engine | [Русский](triggers/README.ru.md) | [English](triggers/README.md) |
-| Feedback Lifecycle | [Русский](feedback/README.ru.md) | [English](feedback/README.md) |
-| Evaluation | [Русский](evaluation/README.ru.md) | [English](evaluation/README.md) |
-| Activation / Rollback | [Русский](activation/README.ru.md) | [English](activation/README.md) |
-| Portable Learning State | [Русский](learning/README.ru.md) | [English](learning/README.md) |
-| Monitoring | [Русский](monitoring/README.ru.md) | [English](monitoring/README.md) |
-| Remote Agent | [Русский](remote/README.ru.md) | [English](remote/README.md) |
+| Модуль | Руководство |
+|---|---|
+| Project Storage | [RU](storage/README.ru.md) · [EN](storage/README.md) |
+| Lifecycle Manager | [RU](lifecycle/README.ru.md) · [EN](lifecycle/README.md) |
+| Trigger Engine | [RU](triggers/README.ru.md) · [EN](triggers/README.md) |
+| Feedback Lifecycle | [RU](feedback/README.ru.md) · [EN](feedback/README.md) |
+| Human Intervention Tracking | [RU](interventions/README.ru.md) · [EN](interventions/README.md) |
+| Telemetry | [RU](telemetry/README.ru.md) · [EN](telemetry/README.md) |
+| Evaluation | [RU](evaluation/README.ru.md) · [EN](evaluation/README.md) |
+| Activation / Rollback | [RU](activation/README.ru.md) · [EN](activation/README.md) |
+| Portable Learning State | [RU](learning/README.ru.md) · [EN](learning/README.md) |
+| Monitoring | [RU](monitoring/README.ru.md) · [EN](monitoring/README.md) |
+| Remote Agent | [RU](remote/README.ru.md) · [EN](remote/README.md) |
 
-[Главный README проекта](../README.ru.md) · [English overview](README.md)
-
-## Remote Agent reporting (v0.4.8)
-
-Опциональный read-only workflow по комментарию в Draft PR формирует канонический manual report с привязкой к точному коду, без выполнения кода PR, LLM и автоматического push. [Руководство](remote/README.ru.md) · [EN](remote/README.md).
-
-## Независимость от агента
-
-Выбирайте способ отчётности по возможностям, а не по названию агента. Доверенный Git/Node.js
-checkout использует локальный CLI; агент только с GitHub API может использовать опциональный
-Remote Agent workflow после установки в default branch проекта. Обычный lifecycle, отчёты,
-хранение, feedback и learning не требуют конкретного поставщика LLM.
-Команды `task start` и низкоуровневые `report start/finish` по умолчанию выбирают auto:
-поддерживаемый адаптер распознанной сессии, иначе manual. Manual означает неизвестные
-session/model/token usage, а не обязательное выполнение человеком. При необходимости
-явно указывайте `--mode=manual` в обеих низкоуровневых командах.
-Codex и Claude Code — текущие опциональные адаптеры интерактивных трасс, а не обязательные зависимости.
-Controlled Evaluation по-прежнему требует реальных независимых сопоставимых сессий
-с наблюдаемой моделью; без совместимого адаптера такие trials недоступны.
-Подробнее: [Адаптеры телеметрии](telemetry/README.ru.md).
-
-### Автоматический CI Feedback и триггеры (v0.4.10)
-
-Опциональный read-only workflow проекта-потребителя собирает точные попытки CI и проверяет READY по merged данным. Агент переносит Feedback в обычный reviewed PR. Learning Agent запускается только после явного подтверждения. [Настройка и протокол](remote/README.ru.md).
-
-### CI Feedback Reconciliation (v0.4.11)
-
-Read-only проверка истории attempts, восстановление канонического Feedback и выявление пробелов относительно committed storage. Агент переносит отсутствующие записи в обычный PR. [Протокол](remote/README.ru.md).
-
-## Human Intervention Tracking (v0.4.12)
-
-[Контракт учёта вмешательств](interventions/README.ru.md): реальные корректирующие события, полнота, стабильные ID и историческая сверка без перезаписи отчётов.
-
-### PR-level Feedback v0.6.0
-
-[Feedback Lifecycle](feedback/README.ru.md): общие GitHub-наблюдения, нормализация v1/v2,
-покрытие ретроспектив по run и совместимость. Обновите читателей до экспорта v2.
+[Главный README](../README.ru.md) · [CHANGELOG](../CHANGELOG.md)
