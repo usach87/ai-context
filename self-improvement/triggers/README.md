@@ -19,7 +19,8 @@ Triggers are disabled by default (including local-only projects).
       "baseRef": "refs/heads/main",
       "taskVolume": { "enabled": true, "minNewTasks": 5 },
       "qaFailures": { "enabled": true, "minTasks": 3 },
-      "humanInterventions": { "enabled": true, "minTasks": 3 }
+      "humanInterventions": { "enabled": true, "minTasks": 3 },
+      "adoptions": { "enabled": true }
     }
   }
 }
@@ -46,8 +47,16 @@ Use the normal project workflow to update the base and review policy changes.
 - HUMAN_INTERVENTIONS: distinct tasks with a newly uncovered run reporting a
   positive humanInterventions count. Unknown/null is not zero or positive.
   Failed/cancelled runs can contribute to these two quality triggers.
+- ADOPTION_DUE: an [adopted proposal](../learning/README.md#adoption-without-evaluation) is due for its check. Off
+  unless `adoptions.enabled` is true. Counts distinct completed tasks whose baseCommit already contains the
+  adoption record, or the last EXTEND result. Due on checkAfterTasks tasks or 30 days, whichever comes first;
+  `due` in the output is TASKS or DAYS. Days are measured to the commit time of the base, not the clock, so the
+  snapshot stays reproducible: a base without new commits, or with an earlier commit date, gives no date reminder.
+  Only base commits in the history of the base branch count, so work started on a later squashed branch does not.
+  A shallow clone is an error, not zero. The rule does not judge
+  whether a task matches metric.eligible; the Learning Agent does. A merged final result closes the reminder.
 
-Thresholds are integer 1–50, each rule can be disabled. Multiple signals produce
+Thresholds are integer 1–50 (ADOPTION_DUE takes its limit from the record), each rule can be disabled. Multiple signals produce
 one recommendation. The ID depends on policy and full triggering evidence, not
 an unrelated base commit. Output includes counts and at most ten example refs
 per signal; it is bounded independently of corpus size. No semantic failure

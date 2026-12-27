@@ -75,9 +75,9 @@ edit an ownership marker merely to bypass isolation.
 | Component | Responsibility |
 |---|---|
 | reporting/ | Task Report v2, immutable archived runs, task/outcome normalization |
-| telemetry/ | Optional trace adapters, normalized token/role totals; built-in Codex and Claude Code JSONL adapters |
+| telemetry/ | Optional trace adapters, normalized token/role totals ([supported adapters](telemetry/README.md)) |
 | feedback/ | Append-only manual feedback; optional GitHub adapter (PR head, CI, reviews) |
-| learning/ | Bounded local evidence snapshots and content-addressed PROPOSED artifacts |
+| learning/ | Bounded local evidence snapshots, content-addressed PROPOSED artifacts, adoption records |
 | review/ | Six independent semantic checks on a clean baseline |
 | evaluation/ | Frozen plan, baseline/candidate trials, evidence-derived verdict |
 | activation/ | Human TTY approval, exact PR/CI/merge verification, rollback receipts |
@@ -91,8 +91,13 @@ edit an ownership marker merely to bypass isolation.
 
 ```text
 Task Report v2 + feedback (immutable evidence)
-  -> snapshot -> PROPOSED -> independent review
-  -> PASS_FOR_EVALUATION -> paired trials + independent QA
+  -> snapshot -> PROPOSED -> independent review -> PASS_FOR_EVALUATION
+  -> path chosen by the owner:
+     1. ordinary PR + adoption record -> manual merge -> check on real tasks
+     2. Evaluation, below
+     3. manual decision + adoption record -> manual merge -> check on real tasks
+
+Path 2: paired trials + independent QA
   -> PASS_FOR_APPROVAL -> human decision -> exact PR + CI
   -> manual merge -> verified activation -> monitoring -> manual rollback if needed
 ```
@@ -150,19 +155,18 @@ Use the same ID and package version for both boundaries. Example details:
 ```
 
 Only state verified evidence; unknown counts are null. A task may be completed but unverified.
-The Codex adapter uses CODEX_SESSION_ID (or CODEX_THREAD_ID) and configured JSONL sessions directory
-with token_usage_record events, links responses by root turn, deduplicates thread/response IDs
+A telemetry adapter reads the local session trace, deduplicates responses
 and stores only token fields/identity metadata. Tool actions omit arguments. Missing traces or
 incompatible formats leave usage unknown without blocking ordinary quality reports. Root and subagent totals are nullable;
 no observed child event is not proof of no child work. When a task begins mid-turn, child events
 from before start within that same root turn cannot always be distinguished; start at a distinct
-task boundary. Do not launch an unrelated Codex run to reconstruct token data.
+task boundary. Do not launch an unrelated session to reconstruct token data.
 The report stores the installed package version, task category/criteria and Git/configuration
 fingerprint. A version change mid-task is rejected. Manual reports have no observed model/usage,
 are included in learning snapshots but are not evaluation or monitoring trials.
 
-Ordinary report start/finish and task start default to auto: use a recognized Codex or Claude
-Code session, otherwise manual. Explicit codex/claude/manual modes remain available; use the
+Ordinary report start/finish and task start default to auto: use a recognized supported
+session, otherwise manual. Explicit adapter and manual modes remain available; use the
 same low-level mode at both boundaries. telemetry.enabled=false disables token capture, not
 interactive identity requirements. Missing, invalid or changed traces leave usage unknown without
 blocking ordinary reports. Do not reconstruct a missed start or launch extra sessions solely for
@@ -252,9 +256,26 @@ The evidence pass must cover every proposal ref; generalization pass requires ev
 Verdict is derived, never supplied. Local attestations are not cryptographic signatures.
 If independent context is unavailable, abstain.
 
+### Path after review
+
+PASS_FOR_EVALUATION is required for every path. The reviewer, not the proposal author, suggests the path
+in the review conclusion; the owner approves it. If the choice is unclear, take the stricter path.
+
+| Path | When | What is required |
+|---|---|---|
+| 1. Ordinary PR | Small addition to instructions, documentation or tests that is easy to undo | Review, adoption record, owner merge, check on time |
+| 2. Evaluation | Large instruction rewrite, a rule that noticeably lengthens every task, disputed effect | Sections 5–7 |
+| 3. Manual decision | Agent roles and settings, other protected paths, any weakening of checks | Separate review, explicit owner decision, adoption record if a proposal exists |
+
+`learning propose` rejects agent roles and settings, dependencies and the package's own configuration and skills,
+so such changes have no proposal or adoption record: the owner's decision is documented in the PR itself.
+Weakening checks and changing agent roles never go through path 1. The CLI rejects path 1 for protected
+targets; it cannot recognize weakened checks in other files, so the reviewer and owner must.
+Records, commands and the check: [Adoption](learning/README.md#adoption-without-evaluation).
+
 ## 5. Evaluation
 
-Use `learning-evaluator` only after PASS_FOR_EVALUATION. A local-only candidate is a single direct-child
+Path 2 only. Use `learning-evaluator` after PASS_FOR_EVALUATION. A local-only candidate is a single direct-child
 commit modifying only the reviewed regular file. With Project Storage enabled the candidate must have
 exactly two linear commits: the reviewed target change, then one bound verified preparation report and
 optional prior-task feedback. Evaluate the final SHA, not the first commit. See [Activation](activation/README.md). Protect package/config/controls/gate files.
@@ -269,8 +290,8 @@ The frozen plan contains model, settings/environment, package version, exact com
 instruction hashes, target tasks and baseline-owned controls, criteria and numeric trial slots.
 It also freezes content-tree fingerprints, observable runtime, declared context, participant
 references, protected context files and the selected metric. See [Evaluation Hardening](evaluation/README.md) ([RU](evaluation/README.ru.md)).
-For each task, execute two separate fresh sessions using the same supported trace adapter
-(Codex or Claude Code), one on the exact baseline and one
+For each task, execute two separate fresh sessions using the same
+[supported trace adapter](telemetry/README.md), one on the exact baseline and one
 on the exact candidate, identical settings/permissions and criteria, no cross-arm context.
 Use the **trusted baseline CLI by absolute path**, working in the trial worktree.
 Use the task JSON `{ "category": "evaluation:PLAN_ID:TASK_ID", "complexity": null,

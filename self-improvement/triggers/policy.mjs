@@ -10,7 +10,7 @@ export const rules = [
 export function triggerPolicy(config) {
   const input = config.selfImprovement?.triggers;
   if (input === undefined) { return { enabled: false }; }
-  keys(input, ['enabled', 'baseRef', ...rules.map(rule => rule[1])]);
+  keys(input, ['enabled', 'baseRef', ...rules.map(rule => rule[1]), 'adoptions']);
   if (typeof input.enabled !== 'boolean') { throw Error('Trigger policy requires boolean enabled'); }
   if (input.baseRef !== undefined && (typeof input.baseRef !== 'string' ||
       !/^refs\/(?:heads|remotes)\/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/.test(input.baseRef) ||
@@ -27,6 +27,12 @@ export function triggerPolicy(config) {
       throw Error('Invalid trigger threshold (1–50) or enabled flag: ' + name);
     }
     policy[name] = { enabled, [field]: threshold };
+  }
+  // Present only when configured, so existing policies keep their identity.
+  if (input.adoptions !== undefined) {
+    keys(input.adoptions, ['enabled']);
+    if (typeof input.adoptions.enabled !== 'boolean') { throw Error('Trigger adoptions requires boolean enabled'); }
+    policy.adoptions = { enabled: input.adoptions.enabled };
   }
   if (policy.enabled && (!config.modules?.selfImprovement || !config.storage?.project?.enabled || !policy.baseRef)) {
     throw Error('Triggers require enabled Self-Improvement, Project Storage and explicit baseRef');

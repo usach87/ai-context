@@ -146,7 +146,7 @@ No storage network transport, extra LLM calls, postinstall, automatic learning, 
 | Evaluation, activation and monitoring | [Evaluation](self-improvement/evaluation/README.md), [Activation](self-improvement/activation/README.md), [Monitoring](self-improvement/monitoring/README.md) |
 
 Select a route by capability: trusted Git/Node.js checkout uses the CLI; GitHub-API-only agents
-can use the optional trusted Remote workflow. Codex and Claude Code are optional telemetry adapters.
+can use the optional trusted Remote workflow. [Telemetry adapters](self-improvement/telemetry/README.md) are optional.
 Manual reports retain quality evidence with unknown telemetry. Controlled evaluation still requires
 genuine independent comparable sessions with observed model evidence.
 

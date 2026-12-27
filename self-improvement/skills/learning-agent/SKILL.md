@@ -43,6 +43,13 @@ retrospective, not a mandatory extra model call after each task.
 4. For recurring proposals require at least five distinct tasks in the corpus and cite at least two
    distinct tasks supporting the same observation. For a single incident only propose a scoped
    test, tooling or documentation improvement, never an instruction or skill change.
+   With Project Storage and a configured trigger baseRef, run `npx --no-install ai-context learning adoptions`.
+   Never propose again what is already adopted. For each adoption in `due`, count snapshot tasks that worked
+   with the rule and match metric.eligible, by the recorded metric only. Save the result with
+   `learning adoption-result` (format: `node_modules/ai-context/self-improvement/learning/README.md`): KEEP,
+   REVISE, REMOVE, or EXTEND with a new checkAfterTasks (1–50). The snapshot must be prepared after the
+   adoption or its last EXTEND was merged. Report any `conflicts` to the owner. With too few eligible tasks draw no conclusion about
+   benefit: use EXTEND or ask the owner. It is a recommendation; never edit or remove the rule yourself.
 5. Write each sanitized JSON draft outside the repository using the format in
    `node_modules/ai-context/self-improvement/README.md`. Include exact evidence references from the snapshot, an observation,
    hypothesis, uncertainty, target path, proposed change, expected effect, risks, and evaluation ideas.
@@ -60,7 +67,7 @@ retrospective, not a mandatory extra model call after each task.
    and proposalIds (empty for NO_PROPOSALS). Run `npx --no-install ai-context trigger record
    --preparation=PREPARATION_ID --result=/tmp/retrospective-result.json` as one command.
    Do not record incomplete analysis as completed. Preview and explicitly export the
-   snapshot recipe (artifact returned by prepare), then each proposal, then the retrospective,
+   snapshot recipe (artifact returned by prepare), then each proposal, then the retrospective, then any adoption-result,
    using storage preview/export --artifact=LOCAL_KEY. For ordinary shared proposals also publish
    the recipe before the proposal. Never export the raw local snapshot. Export review before
    evaluation plan, and plan before evaluation result; these remain shared observations only.
@@ -80,8 +87,8 @@ retrospective, not a mandatory extra model call after each task.
    generation requires substantive non-evidence changes and is not a workaround.
    The owner's ordinary reviewed retrospective PR publishes these records; never push or merge
    yourself through this skill. Only after merge into the configured base is evidence consumed.
-   Every proposal remains PROPOSED. Independent review, dedicated baseline/candidate evaluations
-   and explicit approval are required before any activation. This skill does not perform those gates.
+   Every proposal remains PROPOSED. Independent review and the owner's choice of path (ordinary PR,
+   Evaluation or manual decision) are required before any change. This skill does not perform those gates.
 
 Never modify AGENTS.md, skills, application code, tests or workflows as part of a retrospective.
 Never apply a proposal, commit raw local evidence, call a separate paid API, deploy or start an automatic

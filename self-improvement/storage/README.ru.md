@@ -76,6 +76,8 @@ npx --no-install ai-context storage status
   feedback/event-<id>.json
   learning/proposals/proposal-<id>.json
   learning/reviews/review-<id>.json
+  learning/adoptions/adoption-<id>.json
+  learning/adoption-results/result-<id>.json
   learning/evaluations/plans/plan-<id>.json
   learning/evaluations/results/evaluation-<id>.json
   activation/event-<id>.json

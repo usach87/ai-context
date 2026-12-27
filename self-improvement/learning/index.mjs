@@ -326,13 +326,26 @@ export async function runCli({ root, config, store: state }) {
       const result = action === 'status' ? portableStatus(project, option('proposal')) :
         restoreProposal(project, option('proposal'), option('recipe'));
       process.stdout.write(JSON.stringify(result) + '\n');
+    } else if (['adopt', 'adoption-result', 'adoptions'].includes(action)) {
+      const { saveAdoption, saveAdoptionResult, listAdoptions } = await import('./adoption/index.mjs');
+      const project = { root, config, store: state };
+      const file = name => {
+        if (!option(name)) { throw Error('Use --' + name + '=/path/to/' + name + '.json'); }
+        return JSON.parse(readFileSync(option(name), 'utf8'));
+      };
+      let result;
+      if (action === 'adoptions') { result = listAdoptions(project); }
+      else if (action === 'adopt') { result = saveAdoption(project, option('proposal'), file('adoption')); }
+      else { result = saveAdoptionResult(project, option('adoption'), file('result')); }
+      process.stdout.write(JSON.stringify(result) + '\n');
     } else if (action === 'propose') {
       const path = option('proposal');
       if (!path) { throw Error('Use --proposal=/path/to/proposal.json'); }
       const result = saveProposal(state, option('snapshot'), JSON.parse(readFileSync(path, 'utf8')), config.agents);
       process.stdout.write(JSON.stringify({ proposalId: result.artifact.proposalId, path: result.path }) + '\n');
     } else {
-      throw Error('Use prepare [--limit=20] or propose --snapshot=ID --proposal=/path/to/proposal.json, status|restore --proposal=ID [--recipe=ID]');
+      throw Error('Use prepare [--limit=20] or propose --snapshot=ID --proposal=/path/to/proposal.json, status|restore --proposal=ID [--recipe=ID], ' +
+        'adopt --proposal=ID --adoption=FILE, adoption-result --adoption=ID --result=FILE or adoptions');
     }
   } catch (error) {
     process.stderr.write('ai-context:learning: ' + (error instanceof SyntaxError ? 'Invalid JSON' : error.message) + '\n');
