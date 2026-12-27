@@ -30,7 +30,7 @@ export function protectTarget(target, config) {
       target.split('/').some(part => !part || part === '.' || part === '..') ||
       /(^|\/)(?:node_modules|\.git|\.ai-context|self-improvement)(?:\/|$)/.test(target) ||
       /^(?:\.github\/|scripts\/(?:validation|local-codex)\/|evaluation-controls\/|bin\/ai-context\.mjs$|ai-context(?:\.|-))/.test(target) ||
-      classifyAgentPath(target)?.protected ||
+      classifyAgentPath(target, config.agents)?.protected ||
       /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|(?:vitest|jest|playwright|eslint|next|vite|tsconfig|prettier)[^/]*\.(?:js|mjs|cjs|ts|json)|\.prettierignore|\.gitignore|\.vercelignore|\.gitattributes)$/.test(target) ||
       target === config.evaluation?.controlsPath) {
     throw Error('Protected learning or quality infrastructure target; use separate manual review');

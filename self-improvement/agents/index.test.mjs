@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { classifyAgentPath, committedInstructionsHash, workingInstructionsHash } from './index.mjs';
+import { validateConfig } from '../config.mjs';
 import { protectTarget } from '../activation/candidate.mjs';
 import { captureConfiguration } from '../reporting/report-v2/index.mjs';
 
@@ -96,6 +97,54 @@ test('version 1 reproduces existing fingerprints; versions differ and unknown on
   assert.notEqual(committedInstructionsHash(f.cwd, second), committedInstructionsHash(f.cwd, first));
   assert.notEqual(committedInstructionsHash(f.cwd, first), legacy);
   assert.throws(() => committedInstructionsHash(f.cwd, first, 3), /Unsupported instruction fingerprint/);
+});
+
+const declared = [{ name: 'example', instructions: ['EXAMPLE.md', '.example/rules/'], roles: ['.example/roles'],
+  skills: ['.example/skills/'], settings: ['.example/'] }];
+
+test('declared agents extend protection and never weaken built-in rules', () => {
+  const expected = {
+    'EXAMPLE.md': ['instruction', false], 'packages/app/EXAMPLE.md': ['instruction', false],
+    '.example/rules/style.md': ['instruction', false], '.example/skills/build/run.mjs': ['skill', false],
+    '.example/skills/learning-agent/SKILL.md': ['skill', true], '.example/roles/qa.md': ['role', true],
+    'packages/app/.example/config.json': ['settings', true],
+  };
+  for (const [path, [type, isProtected]] of Object.entries(expected)) {
+    assert.equal(classifyAgentPath(path), null, path);
+    assert.deepEqual(classifyAgentPath(path, declared), { type, protected: isProtected }, path);
+    const check = () => protectTarget(path, { agents: declared });
+    if (isProtected) { assert.throws(check, /Protected/, path); } else { assert.doesNotThrow(check, path); }
+  }
+  assert.equal(classifyAgentPath('docs/EXAMPLE.md.txt', declared), null);
+  const weaker = [{ name: 'weaker', instructions: ['.codex/', '.claude/', '.agents/skills/'] }];
+  for (const path of ['.codex/config.toml', '.claude/settings.json', '.claude/agents/qa.md', '.agents/skills/task-reporting/SKILL.md']) {
+    assert.equal(classifyAgentPath(path, weaker).protected, true, path);
+  }
+  assert.equal(classifyAgentPath('.claude/agents/qa.md', [{ name: 'x', settings: ['.claude/'] }]).type, 'role');
+});
+
+test('config refuses malformed agents instead of silently ignoring them', () => {
+  const config = agents => ({ projectId: 'fixture', modules: { selfImprovement: true }, storage: { local: { path: '~/x' } }, agents });
+  assert.doesNotThrow(() => validateConfig(config(undefined)));
+  assert.doesNotThrow(() => validateConfig(config(declared)));
+  for (const agents of [{}, [{}], [{ name: 'x' }], [{ name: 'x', instruction: ['X.md'] }], [{ name: 'x', settings: [] }],
+    [{ name: 'x', settings: 'X.md' }], [{ name: 'x', settings: ['../X.md'] }], [{ name: 'x', settings: ['/X.md'] }],
+    [{ name: 'x', settings: ['/'] }], [{ name: 'x', settings: ['.ai-context/'] }], [...declared, ...declared]]) {
+    assert.throws(() => validateConfig(config(agents)), /agents/, JSON.stringify(agents));
+  }
+});
+
+test('fingerprint includes declared agents and the list itself', t => {
+  const f = repo(t, { 'AGENTS.md': 'Rules\n', 'EXAMPLE.md': 'first\n', 'ai-context.config.json': '{}' });
+  const before = committedInstructionsHash(f.cwd, f.commit());
+  f.write('ai-context.config.json', JSON.stringify({ agents: declared }));
+  const listed = committedInstructionsHash(f.cwd, f.commit());
+  assert.notEqual(listed, before);
+  assert.equal(workingInstructionsHash(f.cwd), listed);
+  f.write('EXAMPLE.md', 'second\n');
+  const changed = workingInstructionsHash(f.cwd);
+  assert.notEqual(changed, listed);
+  assert.equal(committedInstructionsHash(f.cwd, f.commit()), changed);
 });
 
 test('project without instructions has no fingerprint and no version', t => {

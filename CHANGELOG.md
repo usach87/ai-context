@@ -12,6 +12,7 @@ See [GitHub Releases](https://github.com/usach87/ai-context/releases) for publis
 - Instruction fingerprint version 2 covers instructions, roles and all skill files; reports and plans carry
   instructionsHashVersion. Earlier records stay readable and are not compared with new ones. Upgrade consumers and
   trusted runners before writing new reports; finish active tasks, experiments and rollbacks with the original version.
+- Projects can declare files of other agents in the `agents` config list; it only adds protection.
 - Files such as CLAUDE.md are now instruction targets instead of documentation.
 
 ## 0.7.0 — [PR #28](https://github.com/usach87/ai-context/pull/28), [PR #26](https://github.com/usach87/ai-context/pull/26)

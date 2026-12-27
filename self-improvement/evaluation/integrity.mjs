@@ -73,7 +73,7 @@ function assertHead(cwd, plan, arm) {
   }
 }
 function protectedPath(path, plan, config) {
-  if (classifyAgentPath(path) || /(^|\/)SKILL\.md$/.test(path) ||
+  if (classifyAgentPath(path, config.agents) || /(^|\/)SKILL\.md$/.test(path) ||
       plan.hardening.contextFiles.includes(path) || path === plan.targetPath) { return true; }
   try { protectTarget(path, config); return false; } catch { return true; }
 }

@@ -155,6 +155,12 @@ test('agent files get their own kind, protected ones are refused, earlier record
       assert.throws(() => save(path, kind), /Protected agent/, path);
     }
   }
+  const agents = [{ name: 'example', instructions: ['EXAMPLE.md'], settings: ['.example/'] }];
+  const custom = targetPath => saveProposal(state, snapshot.snapshotId,
+    proposal(refs.slice(0, 2), { scope: 'recurring', kind: 'instruction', targetPath }), agents);
+  const { proposalId: customId } = custom('EXAMPLE.md').artifact;
+  assert.equal(readProposal(state, customId).proposal.kind, 'instruction');
+  assert.throws(() => custom('.example/config.json'), /Protected agent/);
   // Records of earlier versions classified these files as documentation.
   for (const targetPath of ['CLAUDE.md', '.claude/agents/qa.md']) {
     const { proposalId: ignored, ...payload } = save('docs/guide.md', 'documentation').artifact;

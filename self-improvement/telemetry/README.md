@@ -112,11 +112,11 @@ reliable session/model identity, start/end integrity, comparable evaluation and 
 unknown data must remain unknown. Do not weaken evaluation or quality gates.
 
 AGENTS.md and .agents/skills/ are the canonical portable entry points; adapt tool-specific
-loaders from the same source. 
+loaders from the same source.
 
 ### Agent files
 
-`agents/index.mjs` is the only registry of agent-specific repository paths, at every directory level:
+`agents/index.mjs` is the only built-in registry of agent-specific repository paths, at every directory level:
 
 | Agent | Instructions | Roles | Skills | Protected settings |
 |---|---|---|---|---|
@@ -132,3 +132,18 @@ loaders from the same source.
   and .codex). Different versions are never compared as the same instructions.
 - Ignored files, home-directory configuration and documents referenced by instructions are not covered;
   declare tracked ones with --context-files.
+
+A project that uses another agent declares its files in ai-context.config.json. Trailing slashes are optional;
+paths match at every directory level:
+
+```json
+{
+  "agents": [
+    { "name": "example", "instructions": ["EXAMPLE.md", ".example/rules/"], "settings": [".example/"] }
+  ]
+}
+```
+
+Lists: instructions, roles, skills, settings; the first match in this order decides. Declared entries only add
+protection and never relax the built-in table. Evaluation and Activation read the list from the baseline commit.
+The list is part of the fingerprint, so changing it separates earlier and later reports.
