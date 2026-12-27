@@ -125,7 +125,7 @@ Task Reports, телеметрию, Feedback и доказательства в�
 
 ```sh
 # Пример: закрепите проверенный опубликованный тег или полный SHA.
-npm install -D github:usach87/ai-context#v0.7.0
+npm install -D github:usach87/ai-context#v0.8.1
 npx --no-install ai-context init
 ```
 

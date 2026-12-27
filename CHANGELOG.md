@@ -5,7 +5,10 @@ Version labels describe the implementation milestones or Git tags, not npm Regis
 For exact historical contracts, use the documentation at the reviewed commit or tag.
 See [GitHub Releases](https://github.com/usach87/ai-context/releases) for published release metadata.
 
-## Unreleased
+## 0.8.1 — [PR #33](https://github.com/usach87/ai-context/pull/33), [PR #32](https://github.com/usach87/ai-context/pull/32)
+
+Use this version instead of the v0.8.0 tag: the package under that tag still reports version 0.7.0.
+
 
 - Keep agent-specific repository paths in one registry. Protect roles and settings of every registered agent at
   any directory level, and all agent files during trials ([#31](https://github.com/usach87/ai-context/issues/31)).
