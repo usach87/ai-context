@@ -28,7 +28,8 @@ retrospective, not a mandatory extra model call after each task.
    Structured intervention observations are agent-reported. Partial coverage is not zero; use
    distinctObservedInterventions for deduplicated observed events, not legacy per-run sums.
    Cite the exact parent run and late feedback refs; never infer user intervention from CI alone.
-   Compare similar task types and instruction hashes when available; token savings alone are not quality.
+   Compare similar task types and instruction hashes when available (never across different
+   instructionsHashVersion values; missing means 1); token savings alone are not quality.
    For a shared project with monitoring configured, optionally inspect `npx --no-install ai-context
    monitoring history --limit=10` as one command to learn from previous improvements. Treat published
    summaries as observational context, not authorization or proof of causality. Cite underlying run/

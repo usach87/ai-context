@@ -5,7 +5,7 @@ import { createRecord, digest, maxRecords, maxStoreBytes, json,
 import { readCommittedRecords } from '../triggers/base.mjs';
 import { localTree, treeHash } from '../feedback/code-evidence.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
-import { instructionHash } from '../monitoring/index.mjs';
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { version } from '../version.mjs';
 
@@ -105,10 +105,12 @@ export function prepareRemoteReport({root,config}, request) {
     }
     return {name:item.name,result:'Agent-reported: '+item.result};
   });
+  const instructionsHash=committedInstructionsHash(root,request.base);
   const report=createRecord(config.projectId,'report',{
     schemaVersion:2, issue:request.issue, runId, source:'manual', startedAt:request.startedAt,
     recordedAt:request.recordedAt, summary:request.summary, status:request.status, task:request.task,
-    configuration:{baseCommit:request.base,instructionsHash:instructionHash(root,request.base),
+    configuration:{baseCommit:request.base,instructionsHash,
+      ...(instructionsHash ? {instructionsHashVersion} : {}),
       model:null,aiContextVersion:version},
     usage:null,usageByRole:{root:null,subagents:null},telemetry:{status:'unavailable',reason:'manual-mode'},
     outcome:request.outcome,checks,findings:request.details.findings??[],decisions:request.details.decisions??[],

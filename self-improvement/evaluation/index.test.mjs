@@ -1,9 +1,10 @@
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 import { version } from '../version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from './integrity.mjs';
@@ -103,7 +104,7 @@ function trials(f, setup = {}) {
         schemaVersion: 2, source: 'interactive-session', issue, runId, sessionId,
         startedAt: plan.createdAt, recordedAt: plan.createdAt, task: taskData, status: 'completed',
         outcome: normalizeOutcome(taskData, { criteria }), configuration: {
-          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
+          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm], instructionsHashVersion,
         }, usage, eventCount: usage ? 1 : 0,
       };
       const trialRoot = arm === 'baseline' ? f.cwd : f.variant;
@@ -299,8 +300,36 @@ test('trial finish binds unchanged HEAD and declared context, rejects protected 
   writeFileSync(join(f.variant, 'AGENTS.md'), 'changed instructions');
   assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /protected/);
   f.childGit('restore', 'AGENTS.md');
+  for (const path of ['CLAUDE.md', 'AGENTS.override.md', '.claude/settings.json', '.claude/agents/qa.md',
+    'packages/app/.codex/config.toml', '.agents/skills/build/scripts/run.mjs']) {
+    mkdirSync(dirname(join(f.variant, path)), { recursive: true });
+    writeFileSync(join(f.variant, path), 'changed during trial');
+    assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /protected/, path);
+    rmSync(join(f.variant, path));
+  }
+  assert.equal(finishTrial(f.variant, plan, 'candidate', context, start).changedFiles, 1);
   f.childGit('add', 'result.txt'); f.childGit('commit', '-qm', 'unexpected trial commit');
   assert.throws(() => finishTrial(f.variant, plan, 'candidate', context, start), /HEAD/);
+});
+
+test('plans without a fingerprint version stay readable and reject reports of another version', t => {
+  const f = fixture(t);
+  const { plan, input } = trials(f);
+  const path = join(f.state, 'learning/evaluations/plans', f.proposal.proposalId + '-' + f.baseline + '.json');
+  const { planId, instructionsHashVersion: removed, ...payload } = JSON.parse(readFileSync(path, 'utf8'));
+  assert.equal(removed, 2);
+  payload.instructionHashes = Object.fromEntries(['baseline', 'candidate'].map(arm =>
+    [arm, committedInstructionsHash(f.cwd, plan[arm + 'Commit'], 1)]));
+  const legacy = { ...payload, planId: createHash('sha256').update(JSON.stringify(payload)).digest('hex') };
+  assert.notEqual(legacy.planId, planId);
+  writeFileSync(path, JSON.stringify(legacy));
+  assert.throws(() => record(f, input), /frozen plan/);
+  // A plan whose fingerprint does not match its declared version is refused.
+  writeFileSync(path, JSON.stringify({ ...legacy, instructionHashes: plan.instructionHashes }));
+  assert.throws(() => record(f, { ...input, planId: legacy.planId }), /integrity mismatch/);
+  const mixed = fixture(t);
+  const other = trials(mixed, { mutate: r => { delete r.configuration.instructionsHashVersion; } });
+  assert.throws(() => record(mixed, other.input), /identity, model, commit/);
 });
 
 test('agent-only claim is not sufficient criterion evidence', t => {

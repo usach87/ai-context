@@ -23,7 +23,7 @@ not solved by deleting history. A fresh proposal/baseline may be needed.
 
 Without Project Storage the existing one-commit contract remains. No learning artifacts are
 required in the local-only candidate. Protected paths include package/lockfiles, ai-context
-configuration and internals, learning skills, .codex, .github, scripts/validation,
+configuration and internals, learning skills, [agent roles and settings](../telemetry/README.md#agent-files), .github, scripts/validation,
 scripts/local-codex, controls and common build/test/lint configuration. This is a conservative
 known-path check, not a sandbox or exhaustive dependency analysis. Independent review must also
 protect project-specific harnesses and reject weakened checks. No automatic evaluation of workflow

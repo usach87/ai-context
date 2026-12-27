@@ -20,7 +20,7 @@ seeing results. Exactly one target task and two controls means six trial executi
 proposals with multiple targets/controls retain their whole frozen catalog.
 
 The plan includes exact commits and content-tree hashes (all committed non-evidence paths,
-including dependencies' lockfiles, AGENTS.md, .codex, skills and docs), legacy instruction hashes,
+including dependencies' lockfiles, agent instructions, roles, skills and docs), versioned [instruction hashes](../telemetry/README.md#agent-files),
 Node version/OS/architecture/Git version fingerprint, explicit settings/environment declarations,
 participant refs, task prompts/criteria/slots and package version. Installed dependencies, actual
 reasoning/budget, tool permissions and external service versions are not independently observable
@@ -39,7 +39,7 @@ the worktree with exactly the declared values, e.g.:
 
 Pass --trial-context=/tmp/context.json to both report start and finish along with --evaluation-plan.
 Start from the exact clean commit, finish with the same HEAD and unchanged index, and keep output
-unstaged. Protected instructions, proposal target, known infrastructure, controls and declared
+unstaged. Agent instructions, roles, skills and settings, proposal target, known infrastructure, controls and declared
 context files must not change during the trial. The finish check hashes changed/deleted tracked
 files and new non-ignored files by path, mode and contents; limits 1000 files / 32 MiB. Symlinks,
 unsupported paths and hidden index entries are rejected. The snapshot does not cover ignored

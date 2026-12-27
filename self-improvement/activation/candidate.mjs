@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readBaselineConfig } from '../config.mjs';
+import { classifyAgentPath } from '../agents/index.mjs';
 import { localTree, treeHash, isEvidencePath } from '../feedback/code-evidence.mjs';
 import { feedbackLinks } from '../feedback/normalize/index.mjs';
 import { readCommittedRecords } from '../triggers/base.mjs';
@@ -28,8 +29,8 @@ export function protectTarget(target, config) {
   if (typeof target !== 'string' || !/^[a-zA-Z0-9._/-]+$/.test(target) ||
       target.split('/').some(part => !part || part === '.' || part === '..') ||
       /(^|\/)(?:node_modules|\.git|\.ai-context|self-improvement)(?:\/|$)/.test(target) ||
-      /^(?:\.github\/|\.codex\/|scripts\/(?:validation|local-codex)\/|evaluation-controls\/|bin\/ai-context\.mjs$|ai-context(?:\.|-))/.test(target) ||
-      /^\.agents\/skills\/(?:task-reporting|learning-(?:agent|reviewer|evaluator|activator|monitor))\//.test(target) ||
+      /^(?:\.github\/|scripts\/(?:validation|local-codex)\/|evaluation-controls\/|bin\/ai-context\.mjs$|ai-context(?:\.|-))/.test(target) ||
+      classifyAgentPath(target, config.agents)?.protected ||
       /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|(?:vitest|jest|playwright|eslint|next|vite|tsconfig|prettier)[^/]*\.(?:js|mjs|cjs|ts|json)|\.prettierignore|\.gitignore|\.vercelignore|\.gitattributes)$/.test(target) ||
       target === config.evaluation?.controlsPath) {
     throw Error('Protected learning or quality infrastructure target; use separate manual review');
@@ -38,7 +39,8 @@ export function protectTarget(target, config) {
 export function validateCandidate(cwd, baseline, head, target, { restoreFrom } = {}) {
   commit(baseline); commit(head);
   const config = readBaselineConfig(cwd, baseline);
-  protectTarget(target, config);
+  // A rollback restores a target approved under the original list of declared agents.
+  protectTarget(target, restoreFrom ? { ...config, agents: readBaselineConfig(cwd, commit(restoreFrom)).agents } : config);
   const shared = config.storage.project?.enabled === true;
   const code = shared ? parent(cwd, head) : head;
   if (parent(cwd, code) !== baseline) { throw Error('Candidate must be a single direct child of reviewed baseline (plus one evidence commit for shared storage)'); }

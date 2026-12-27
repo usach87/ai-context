@@ -112,7 +112,41 @@ reliable session/model identity, start/end integrity, comparable evaluation and 
 unknown data must remain unknown. Do not weaken evaluation or quality gates.
 
 AGENTS.md and .agents/skills/ are the canonical portable entry points; adapt tool-specific
-loaders from the same source. Legacy .codex skill hashing/protected paths are retained for
-compatibility. Additional tool-specific instruction files used in trials must be included in
-the frozen evaluation context; the legacy instruction fingerprint is not an exhaustive
-inventory of every tool's configuration.
+loaders from the same source.
+
+### Agent files
+
+`agents/index.mjs` is the only built-in registry of agent-specific repository paths, at every directory level:
+
+| Agent | Instructions | Roles | Skills | Protected settings |
+|---|---|---|---|---|
+| Shared | AGENTS.md | — | .agents/skills/ | — |
+| Codex | AGENTS.override.md | .codex/agents/ | .codex/skills/ | everything in .codex/ |
+| Claude Code | CLAUDE.md, CLAUDE.local.md, .claude/rules/ | .claude/agents/ | .claude/skills/, .claude/commands/ | the rest of .claude/, .mcp.json |
+
+- Instructions and ordinary skills may be proposal targets (kinds instruction and skill). Roles, settings,
+  service skills of this package and everything in .codex/ require separate manual review.
+- A trial cannot change any file listed here.
+- configuration.instructionsHash covers instructions, roles and all skill files, not settings.
+  instructionsHashVersion is 2; records without it use version 1 (AGENTS.md and SKILL.md in .agents
+  and .codex). Different versions are never compared as the same instructions.
+- Names are compared case-insensitively, so docs/agents.md also counts as an instruction file.
+- A symbolic link is hashed by its target path and a submodule by its commit; content behind a link is covered
+  only if it is an agent file itself.
+- Ignored files, home-directory configuration and documents referenced by instructions are not covered;
+  declare tracked ones with --context-files.
+
+A project that uses another agent declares its files in ai-context.config.json. Trailing slashes are optional;
+paths match at every directory level:
+
+```json
+{
+  "agents": [
+    { "name": "example", "instructions": ["EXAMPLE.md", ".example/rules/"], "settings": [".example/"] }
+  ]
+}
+```
+
+Lists: instructions, roles, skills, settings. The path with the most segments decides; for an equal number protection wins. Declared entries only add
+protection and never relax the built-in table. Evaluation and Activation read the list from the baseline commit.
+The list is part of the fingerprint, so changing it separates earlier and later reports.

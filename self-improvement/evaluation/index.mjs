@@ -12,6 +12,7 @@ import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mj
 import { validateCandidate } from '../activation/candidate.mjs';
 import { makeHardening, validateTrial, verifyTrialOutput, qualityMetrics, sessionIdPattern } from './integrity.mjs';
 import { sumUsage } from '../telemetry/index.mjs';
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 
 const commitPattern = /^[a-f0-9]{40}$/;
 const idPattern = /^[a-f0-9]{64}$/;
@@ -71,27 +72,24 @@ function tasksFor(cwd, baseline, proposal) {
   }));
 }
 
-function instructionsHash(cwd, commit) {
-  const paths = git(cwd, 'ls-tree', '-r', '--name-only', '-z', commit).split('\0')
-    .filter(path => /(^|\/)AGENTS\.md$/.test(path) ||
-      /(^|\/)(?:\.agents|\.codex)\/skills\/.*\/SKILL\.md$/.test(path)).sort();
-  if (!paths.length) { throw Error('No tracked instructions at evaluation commit'); }
-  const digest = createHash('sha256');
-  for (const path of paths) {
-    const bytes = execFileSync('git', ['show', commit + ':' + path], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
-    digest.update(JSON.stringify([path, createHash('sha256').update(bytes).digest('hex')]));
-  }
-  return digest.digest('hex');
+function instructionsHash(cwd, commit, hashVersion) {
+  const result = committedInstructionsHash(cwd, commit, hashVersion);
+  if (!result) { throw Error('No tracked instructions at evaluation commit'); }
+  return result;
 }
 
-function planPayload(state, proposalId, input, cwd, createdAt, planVersion = version) {
+function planPayload(state, proposalId, input, cwd, createdAt, planVersion = version,
+  hashVersion = instructionsHashVersion) {
   const { baseline, proposal, review } = reviewed(state, proposalId, cwd);
   const candidate = candidateIdentity(cwd, baseline, input.candidateCommit, proposal.targetPath);
   const tasks = tasksFor(cwd, baseline, proposal);
   return {
     schemaVersion: 1, aiContextVersion: planVersion, proposalId, snapshotId: proposal.snapshotId, reviewId: review.reviewId,
     baselineCommit: baseline, candidateCommit: candidate, targetPath: proposal.targetPath,
-    instructionHashes: { baseline: instructionsHash(cwd, baseline), candidate: instructionsHash(cwd, candidate) },
+    instructionHashes: { baseline: instructionsHash(cwd, baseline, hashVersion),
+      candidate: instructionsHash(cwd, candidate, hashVersion) },
+    // Plans without this field use fingerprint version 1.
+    ...(hashVersion > 1 ? { instructionsHashVersion: hashVersion } : {}),
     model: text(input.model, 'model', 100), settings: text(input.settings, 'model settings'),
     environment: text(input.environment, 'environment'), createdAt, tasks, tasksHash: hash(tasks),
     ...(planVersion === version || input.hardening ? { hardening: makeHardening(cwd, baseline, candidate, input, review) } : {}),
@@ -105,7 +103,8 @@ function readPlan(state, proposalId, cwd) {
   const { planId, createdAt } = stored;
   text(stored.aiContextVersion, 'plan package version', 100);
   if (!Number.isFinite(Date.parse(createdAt))) { throw Error('Invalid plan timestamp'); }
-  const payload = planPayload(state, proposalId, stored, cwd, createdAt, stored.aiContextVersion);
+  const payload = planPayload(state, proposalId, stored, cwd, createdAt, stored.aiContextVersion,
+    stored.instructionsHashVersion ?? 1);
   const artifact = { ...payload, planId: hash(payload) };
   if (planId !== artifact.planId || JSON.stringify(stored) !== JSON.stringify(artifact)) {
     throw Error('Evaluation plan integrity mismatch');
@@ -154,6 +153,7 @@ function loadRun(state, plan, task, arm, runId) {
       report.configuration?.aiContextVersion !== plan.aiContextVersion ||
       report.configuration?.baseCommit !== plan[arm + 'Commit'] || report.configuration?.model !== plan.model ||
       report.configuration?.instructionsHash !== plan.instructionHashes[arm] ||
+      (report.configuration?.instructionsHashVersion ?? 1) !== (plan.instructionsHashVersion ?? 1) ||
       !Number.isFinite(Date.parse(report.startedAt)) || Date.parse(report.startedAt) < Date.parse(plan.createdAt) ||
       !Number.isFinite(Date.parse(report.recordedAt)) || Date.parse(report.recordedAt) < Date.parse(report.startedAt)) {
     throw Error('Evaluation run identity, model, commit or time mismatch');

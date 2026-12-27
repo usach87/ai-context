@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { taskKey } from '../identity.mjs';
 import { feedbackId, feedbackLinks, observationKey } from '../feedback/normalize/index.mjs';
 import { normalizeOutcome, normalizeTask } from '../reporting/report-v2/index.mjs';
+import { instructionsHashVersions } from '../agents/index.mjs';
 import { normalizeTracking, trackingFor, eventKey } from '../interventions/index.mjs';
 
 export const maxArtifactBytes = 64 * 1024;
@@ -90,6 +91,7 @@ const evidenceRef = value => {
   }
   return short(value);
 };
+const hashVersion = choice(...instructionsHashVersions);
 function report(value) {
   const clean = fields({
     schemaVersion: choice(2), issue, runId, summary: text, status: execution,
@@ -108,6 +110,11 @@ function report(value) {
   })({ ...value, usageByRole: value.usageByRole ?? { root: null, subagents: null } });
   if (value.outcome.interventionTracking !== undefined) {
     clean.outcome.interventionTracking = normalizeTracking(value.outcome.interventionTracking);
+  }
+  // Absent in records with fingerprint version 1; existing canonical records remain unchanged.
+  if (value.configuration.instructionsHashVersion !== undefined) {
+    if (!clean.configuration.instructionsHash) { throw Error('Instruction fingerprint version without fingerprint'); }
+    clean.configuration.instructionsHashVersion = hashVersion(value.configuration.instructionsHashVersion);
   }
   if (value.codeEvidence !== undefined) { clean.codeEvidence = fields({ commit: sha, treeHash: hex })(value.codeEvidence); }
   if (value.telemetry !== undefined) {
@@ -283,6 +290,7 @@ const monitoringPlan = value => ({ ...monitoringPlanCore(value),
   ...(value.source ? { source: monitorSource(value.source), sourceAtPrepare: sha(value.sourceAtPrepare), baselineCommit: sha(value.baselineCommit ?? value.identity?.baselineCommit),
     cohort: fields({ category: short, complexity: short, model: short })(value.cohort),
     instructionHashes: fields({ baseline: hex, post: hex })(value.instructionHashes),
+    ...(value.instructionsHashVersion !== undefined ? { instructionsHashVersion: hashVersion(value.instructionsHashVersion) } : {}),
     minCoverage: number(value.minCoverage), rateThreshold: number(value.rateThreshold),
     relativeThreshold: number(value.relativeThreshold) } : {}) });
 const sortedUnique = (fn, max) => value => {

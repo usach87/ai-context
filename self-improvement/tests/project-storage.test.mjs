@@ -64,6 +64,15 @@ function saveReport(project, id = runId, overrides) {
 }
 function commit(root, message) { git(root, 'add', '.'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD'); }
 
+test('fingerprint version is optional, bounded and preserved in shared reports', () => {
+  const store = configuration => createRecord('fixture-project', 'report', report(runId, { configuration })).entry.record.configuration;
+  const base = { baseCommit: null, instructionsHash: 'a'.repeat(64), model: null, aiContextVersion: version };
+  assert.deepEqual(store(base), base);
+  assert.equal(store({ ...base, instructionsHashVersion: 2 }).instructionsHashVersion, 2);
+  assert.throws(() => store({ ...base, instructionsHashVersion: 3 }), /enum/);
+  assert.throws(() => store({ ...base, instructionsHash: null, instructionsHashVersion: 2 }), /without fingerprint/);
+});
+
 test('explicit opt-in, no remote configuration, no writes by default', t => {
   const { config, root, storage } = fixture(t);
   assert.throws(() => validateConfig({ ...config, storage: { ...config.storage, project: { enabled: true } } }), /acknowledgeGitHistory/);

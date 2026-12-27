@@ -7,6 +7,7 @@ import { posix } from 'node:path';
 const { join } = posix;
 import { normalizeFeedback, supersededFailures } from '../feedback/normalize/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
+import { classifyAgentPath, legacyProtected } from '../agents/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
 export const hash = value => createHash('sha256')
@@ -82,7 +83,9 @@ function compactReport(report, digest, feedback) {
     summary: compact(report.summary), executionStatus: compact(report.status),
     category: compact(task.category), complexity: compact(task.complexity),
     configuration: { baseCommit: compact(configuration.baseCommit), model: compact(configuration.model),
-      instructionsHash: compact(configuration.instructionsHash), aiContextVersion: compact(configuration.aiContextVersion) },
+      instructionsHash: compact(configuration.instructionsHash),
+      ...(configuration.instructionsHashVersion ? { instructionsHashVersion: configuration.instructionsHashVersion } : {}),
+      aiContextVersion: compact(configuration.aiContextVersion) },
     verificationStatus: outcome.verificationStatus,
     criteria: limited(array(task.acceptanceCriteria), item => ({
       id: compact(item.id), description: compact(item.description),
@@ -198,18 +201,21 @@ function requiredText(value, name, max = 1000) {
   return value;
 }
 
-function validateTarget(path, kind) {
+function validateTarget(path, kind, stored, agents) {
   requiredText(path, 'targetPath', 250);
   if (!/^[a-zA-Z0-9._/-]+$/.test(path) || path.startsWith('/') ||
       path.split('/').some(part => !part || part === '.' || part === '..')) { throw Error('Unsafe targetPath'); }
   if (/(^|\/)(?:node_modules|\.git|\.ai-context|self-improvement)(?:\/|$)/.test(path) ||
-      /^\.agents\/skills\/(?:learning-(?:agent|reviewer|evaluator|activator|monitor)|task-reporting)\//.test(path) ||
       /^ai-context(?:\.|-)/.test(path) || /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(path) ||
-      /(^|\/)bin\/ai-context\.mjs$/.test(path) || /^\.codex\/(?:config|agents)/.test(path) ||
+      /(^|\/)bin\/ai-context\.mjs$/.test(path) ||
       (/^\.github\//.test(path) && !/^\.github\/workflows\//.test(path))) { throw Error('Protected learning infrastructure target'); }
+  const agentPath = classifyAgentPath(path, agents);
+  // Existing records stay readable; evaluation and activation still reject protected targets.
+  if (stored ? legacyProtected(path) : agentPath?.protected) { throw Error('Protected agent configuration target; use separate manual review'); }
   let targetKind;
-  if (path.split('/').at(-1) === 'AGENTS.md') { targetKind = 'instruction'; }
-  else if (path.startsWith('.agents/skills/')) { targetKind = 'skill'; }
+  if (agentPath && (!stored || kind === agentPath.type)) { targetKind = agentPath.type; }
+  // The list of declared agents may have changed since the record was created.
+  else if (stored && ['instruction', 'skill'].includes(kind)) { targetKind = kind; }
   else if (path.startsWith('.github/workflows/')) { targetKind = 'workflow'; }
   else if (path.split('/').includes('tests') || /(?:\.test|_test)\.[a-z]+$/.test(path)) { targetKind = 'test'; }
   else if (path.endsWith('.md')) { targetKind = 'documentation'; }
@@ -218,7 +224,7 @@ function validateTarget(path, kind) {
   return path;
 }
 
-export function normalizeProposal(snapshot, input) {
+export function normalizeProposal(snapshot, input, { stored = false, agents } = {}) {
   if (!object(input) || (input.status !== undefined && input.status !== 'PROPOSED')) {
     throw Error('Only PROPOSED artifacts are allowed');
   }
@@ -249,7 +255,7 @@ export function normalizeProposal(snapshot, input) {
   if (scope === 'single-incident' && (distinctIssues !== 1 || !['test', 'tooling', 'documentation'].includes(kind))) {
     throw Error('Single incidents may only propose a scoped test, tooling or documentation improvement');
   }
-  const targetPath = validateTarget(input.targetPath, kind);
+  const targetPath = validateTarget(input.targetPath, kind, stored, agents);
   if (!Array.isArray(input.evaluations) || input.evaluations.length < 1 || input.evaluations.length > 5) {
     throw Error('Provide one to five evaluation ideas');
   }
@@ -270,8 +276,8 @@ export function normalizeProposal(snapshot, input) {
   };
 }
 
-export function saveProposal(state, snapshotId, input) {
-  const proposal = normalizeProposal(readSnapshot(state, snapshotId), input);
+export function saveProposal(state, snapshotId, input, agents) {
+  const proposal = normalizeProposal(readSnapshot(state, snapshotId), input, { agents });
   const proposalId = hash(proposal);
   const artifact = { ...proposal, proposalId };
   const path = writeImmutable(state, 'learning/proposals', proposalId + '.json', artifact);
@@ -284,7 +290,7 @@ export function readProposal(state, proposalId) {
   const { proposalId: stored, ...payload } = JSON.parse(asStorage(state).read(path));
   if (stored !== proposalId || hash(payload) !== proposalId) { throw Error('Proposal integrity mismatch'); }
   const snapshot = readSnapshot(state, payload.snapshotId);
-  const normalized = normalizeProposal(snapshot, payload);
+  const normalized = normalizeProposal(snapshot, payload, { stored: true });
   if (JSON.stringify(normalized) !== JSON.stringify(payload)) { throw Error('Invalid proposal artifact'); }
   return { proposal: { ...normalized, proposalId }, snapshot };
 }
@@ -323,7 +329,7 @@ export async function runCli({ root, config, store: state }) {
     } else if (action === 'propose') {
       const path = option('proposal');
       if (!path) { throw Error('Use --proposal=/path/to/proposal.json'); }
-      const result = saveProposal(state, option('snapshot'), JSON.parse(readFileSync(path, 'utf8')));
+      const result = saveProposal(state, option('snapshot'), JSON.parse(readFileSync(path, 'utf8')), config.agents);
       process.stdout.write(JSON.stringify({ proposalId: result.artifact.proposalId, path: result.path }) + '\n');
     } else {
       throw Error('Use prepare [--limit=20] or propose --snapshot=ID --proposal=/path/to/proposal.json, status|restore --proposal=ID [--recipe=ID]');

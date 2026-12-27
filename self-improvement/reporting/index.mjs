@@ -204,6 +204,9 @@ export function executeReport({ root, config, store: state }, options) {
         if (candidates.length !== 1) { throw Error('Evaluation plan not found or ambiguous'); }
         const { planId, ...payload } = candidates[0];
         if (hash(payload) !== planId || payload.aiContextVersion !== version) { throw Error('Invalid frozen evaluation plan'); }
+        if ((payload.instructionsHashVersion ?? 1) !== (configuration.instructionsHashVersion ?? 1)) {
+          throw Error('Evaluation plan uses another instruction fingerprint version; prepare a new experiment');
+        }
         const slot = payload.tasks.flatMap(item => ['baseline', 'candidate'].map(arm => ({ item, arm })))
           .find(({ item, arm }) => item.issues[arm] === issue);
         if (!slot || repositoryBaseline(root) !== payload[slot.arm + 'Commit'] ||

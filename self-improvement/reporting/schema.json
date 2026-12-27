@@ -328,6 +328,13 @@
           ],
           "pattern": "^[a-f0-9]{64}$"
         },
+        "instructionsHashVersion": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
         "model": {
           "type": [
             "string",
