@@ -14,7 +14,7 @@ activation additionally require authenticated read-only access through the `gh` 
 
 ```sh
 # Example: pin a reviewed published tag or full commit SHA.
-npm install -D github:usach87/ai-context#v0.6.0
+npm install -D github:usach87/ai-context#v0.7.0
 npx --no-install ai-context init
 ```
 

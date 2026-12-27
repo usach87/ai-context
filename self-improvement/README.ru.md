@@ -19,7 +19,7 @@ LLM, автономный тренер модели или backend-сервис.
 
 ```sh
 # Пример: закрепите проверенный опубликованный тег или полный SHA.
-npm install -D github:usach87/ai-context#v0.6.0
+npm install -D github:usach87/ai-context#v0.7.0
 npx --no-install ai-context init
 ```
 
