@@ -5,7 +5,7 @@ Version labels describe the implementation milestones or Git tags, not npm Regis
 For exact historical contracts, use the documentation at the reviewed commit or tag.
 See [GitHub Releases](https://github.com/usach87/ai-context/releases) for published release metadata.
 
-## Unreleased
+## 0.7.0 — [PR #28](https://github.com/usach87/ai-context/pull/28), [PR #26](https://github.com/usach87/ai-context/pull/26)
 
 - Distinguish CI checks that did not start or were cancelled from failures in Feedback, triggers, Learning and
   Monitoring; an exact re-observation stops an earlier false failure from counting without changing its record.
