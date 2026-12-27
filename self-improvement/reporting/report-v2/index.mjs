@@ -1,10 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { asStorage } from '../../storage/index.mjs';
 import { taskKey } from '../../identity.mjs';
 import { version } from '../../version.mjs';
+import { workingInstructionsHash, instructionsHashVersion } from '../../agents/index.mjs';
 import { normalizeTracking } from '../../interventions/index.mjs';
 
 const criterionStatuses = ['passed', 'failed', 'not-run', 'unknown'];
@@ -91,16 +90,9 @@ export function captureConfiguration(cwd = process.cwd()) {
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const root = git('rev-parse', '--show-toplevel').trim();
     const baseCommit = git('rev-parse', 'HEAD').trim();
-    const paths = [...new Set(git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
-      .split('\0').filter(path => /(^|\/)AGENTS\.md$/.test(path) ||
-        /(^|\/)(?:\.agents|\.codex)\/skills\/.*\/SKILL\.md$/.test(path)))].sort();
-    const hash = createHash('sha256');
-    for (const path of paths) {
-      const full = join(root, path);
-      hash.update(JSON.stringify([path, existsSync(full) ?
-        createHash('sha256').update(readFileSync(full)).digest('hex') : null]));
-    }
-    return { baseCommit, instructionsHash: paths.length ? hash.digest('hex') : null, model: null, aiContextVersion: version };
+    const instructionsHash = workingInstructionsHash(root);
+    return { baseCommit, instructionsHash, ...(instructionsHash ? { instructionsHashVersion } : {}),
+      model: null, aiContextVersion: version };
   } catch {
     return { baseCommit: null, instructionsHash: null, model: null, aiContextVersion: version };
   }

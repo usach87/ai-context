@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const githubEvents = (...args) => normalizeGitHubEvents(...args, 'example-org/example-project');
 import { archiveRun, normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { appendFeedback, githubEvents as normalizeGitHubEvents, manualEvent } from '../feedback/index.mjs';
-import { buildSnapshot, prepare, saveProposal } from './index.mjs';
+import { buildSnapshot, hash, prepare, readProposal, saveProposal } from './index.mjs';
 
 function stateFor(t) {
   const state = mkdtempSync(join(tmpdir(), 'example-learning-'));
@@ -134,6 +134,35 @@ test('generalization needs five distinct issues in corpus and two distinct cited
   assert.throws(() => saveProposal(state, b.snapshotId, { ...input, evidenceRefs: [first.ref, retry.ref] }),
     /Recurring/);
   assert.equal(saveProposal(state, b.snapshotId, input).artifact.distinctIssues, 2);
+});
+
+test('agent files get their own kind, protected ones are refused, earlier records stay readable', t => {
+  const state = stateFor(t);
+  const refs = [];
+  for (let issue = 1; issue <= 5; issue++) { refs.push(addRun(state, issue, issue).ref); }
+  const { snapshot } = prepare(state);
+  const save = (targetPath, kind, scope = 'recurring') => saveProposal(state, snapshot.snapshotId,
+    proposal(scope === 'recurring' ? refs.slice(0, 2) : [refs[0]], { scope, kind, targetPath }));
+  for (const [path, kind] of [['CLAUDE.md', 'instruction'], ['packages/app/AGENTS.override.md', 'instruction'],
+    ['.claude/rules/style.md', 'instruction'], ['.claude/skills/build/SKILL.md', 'skill'], ['.agents/skills/build/run.mjs', 'skill']]) {
+    assert.equal(save(path, kind).artifact.kind, kind);
+    assert.throws(() => save(path, 'documentation'), /kind does not match/, path);
+    assert.throws(() => save(path, kind, 'single-incident'), /Single incidents/, path);
+  }
+  for (const path of ['.claude/settings.json', '.claude/agents/qa.md', '.claude/hooks/check.sh', '.codex/config.toml',
+    'packages/app/.codex/config.toml', '.agents/skills/task-reporting/SKILL.md']) {
+    for (const kind of ['documentation', 'tooling', 'skill', 'instruction']) {
+      assert.throws(() => save(path, kind), /Protected agent/, path);
+    }
+  }
+  // Records of earlier versions classified these files as documentation.
+  for (const targetPath of ['CLAUDE.md', '.claude/agents/qa.md']) {
+    const { proposalId: ignored, ...payload } = save('docs/guide.md', 'documentation').artifact;
+    const earlier = { ...payload, targetPath };
+    const proposalId = hash(earlier);
+    writeFileSync(join(state, 'learning/proposals', proposalId + '.json'), JSON.stringify({ ...earlier, proposalId }));
+    assert.equal(readProposal(state, proposalId).proposal.targetPath, targetPath);
+  }
 });
 
 test('corrupt archives and feedback fail closed; empty corpus does not invent outcomes', t => {

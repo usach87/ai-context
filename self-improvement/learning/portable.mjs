@@ -98,7 +98,7 @@ export function restoreProposal(project, id, recipeId) {
   const recipe = recipeId === undefined ? recipes[0] : recipes.find(item => item.recipeId === recipeId);
   if (!recipe) { throw Error('No matching portable snapshot recipe; legacy proposals need original local evidence or a new proposal'); }
   const snapshot = reproduce(project, recipe, commit);
-  const normalized = normalizeProposal(snapshot, proposal);
+  const normalized = normalizeProposal(snapshot, proposal, { stored: true });
   if (hash(normalized) !== id || JSON.stringify(createRecord(project.config.projectId,'proposal',{...normalized,proposalId:id}).entry.record) !== JSON.stringify(proposal)) {
     throw Error('Shared proposal integrity mismatch');
   }

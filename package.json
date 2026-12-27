@@ -27,6 +27,7 @@
     "self-improvement/README.md",
     "self-improvement/README.ru.md",
     "self-improvement/skills/*/SKILL.md",
+    "self-improvement/agents/index.mjs",
     "self-improvement/evaluation/index.mjs",
     "self-improvement/evaluation/controls.json",
     "self-improvement/review/index.mjs",

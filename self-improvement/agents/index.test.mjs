@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { classifyAgentPath, committedInstructionsHash, workingInstructionsHash } from './index.mjs';
+import { protectTarget } from '../activation/candidate.mjs';
+import { captureConfiguration } from '../reporting/report-v2/index.mjs';
+
+function repo(t, files) {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'example-agents-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text);
+  };
+  const commit = () => {
+    git('add', '-A');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'State');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q');
+  for (const [path, text] of Object.entries(files)) { write(path, text); }
+  return { cwd, git, write, commit };
+}
+
+test('registry classifies instructions, roles, skills and settings at every level', () => {
+  const expected = {
+    'AGENTS.md': ['instruction', false], 'packages/app/AGENTS.override.md': ['instruction', false],
+    'CLAUDE.md': ['instruction', false], 'packages/app/CLAUDE.local.md': ['instruction', false],
+    '.claude/CLAUDE.md': ['instruction', false], '.claude/rules/web/style.md': ['instruction', false],
+    '.agents/skills/build/SKILL.md': ['skill', false], '.agents/skills/build/scripts/run.mjs': ['skill', false],
+    'packages/app/.agents/skills/build/SKILL.md': ['skill', false],
+    '.claude/skills/build/reference.md': ['skill', false], '.claude/commands/deploy.md': ['skill', false],
+    '.agents/skills/task-reporting/SKILL.md': ['skill', true], '.claude/skills/learning-agent/SKILL.md': ['skill', true],
+    'packages/app/.agents/skills/learning-monitor/notes.md': ['skill', true],
+    '.claude/commands/learning-agent.md': ['skill', true],
+    '.codex/skills/build/SKILL.md': ['skill', true], '.codex/AGENTS.md': ['instruction', true],
+    '.claude/agents/qa.md': ['role', true], '.codex/agents/qa.toml': ['role', true],
+    '.codex/config.toml': ['settings', true], 'packages/app/.codex/config.toml': ['settings', true],
+    '.claude/settings.json': ['settings', true], '.claude/hooks/check.sh': ['settings', true],
+    '.mcp.json': ['settings', true],
+  };
+  for (const [path, [type, isProtected]] of Object.entries(expected)) {
+    assert.deepEqual(classifyAgentPath(path), { type, protected: isProtected }, path);
+    const check = () => protectTarget(path, {});
+    if (isProtected) { assert.throws(check, /Protected/, path); } else { assert.doesNotThrow(check, path); }
+  }
+  for (const path of ['README.md', 'docs/agents.md', 'src/claude/index.ts', 'skills/build/SKILL.md', 'MY-AGENTS.md', '.agents/notes.md']) {
+    assert.equal(classifyAgentPath(path), null, path);
+  }
+});
+
+test('fingerprint covers every instruction, role and skill file; report and commit agree', t => {
+  const files = ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', '.claude/rules/style.md', '.claude/agents/qa.md',
+    '.codex/agents/qa.toml', '.claude/skills/build/SKILL.md', '.agents/skills/build/SKILL.md', '.agents/skills/build/scripts/run.mjs'];
+  const f = repo(t, Object.fromEntries([...files, '.claude/settings.json', 'src/index.ts'].map(path => [path, 'first\n'])));
+  let previous = committedInstructionsHash(f.cwd, f.commit());
+  assert.equal(workingInstructionsHash(f.cwd), previous);
+  for (const path of files) {
+    f.write(path, 'second\n');
+    const dirty = captureConfiguration(f.cwd);
+    assert.notEqual(dirty.instructionsHash, previous, path);
+    assert.equal(dirty.instructionsHashVersion, 2);
+    previous = committedInstructionsHash(f.cwd, f.commit());
+    assert.equal(dirty.instructionsHash, previous, path);
+  }
+  f.write('.claude/settings.json', 'second\n');
+  f.write('src/index.ts', 'second\n');
+  assert.equal(committedInstructionsHash(f.cwd, f.commit()), previous);
+});
+
+test('linked instructions, non-ASCII and binary skill files keep report and commit fingerprints equal', t => {
+  const f = repo(t, { 'AGENTS.md': 'Rules\n', '.agents/skills/build/SKILL.md': 'Skill\n', '.agents/skills/build/пример.md': 'Text\n' });
+  f.write('.agents/skills/build/assets/icon.bin', Buffer.from([0, 255, 10, 13, 10, 0]));
+  f.write('.agents/skills/build/empty.txt', '');
+  symlinkSync('AGENTS.md', join(f.cwd, 'CLAUDE.md'));
+  mkdirSync(join(f.cwd, '.claude'));
+  symlinkSync('../.agents/skills', join(f.cwd, '.claude/skills'));
+  const commit = f.commit();
+  assert.equal(workingInstructionsHash(f.cwd), committedInstructionsHash(f.cwd, commit));
+});
+
+test('version 1 reproduces existing fingerprints; versions differ and unknown ones are refused', t => {
+  const f = repo(t, { 'AGENTS.md': 'Rules\n', '.agents/skills/build/SKILL.md': 'Skill\n' });
+  const first = f.commit();
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  const legacy = hash(JSON.stringify(['.agents/skills/build/SKILL.md', hash('Skill\n')]) + JSON.stringify(['AGENTS.md', hash('Rules\n')]));
+  assert.equal(committedInstructionsHash(f.cwd, first, 1), legacy);
+  f.write('CLAUDE.md', 'More rules\n');
+  const second = f.commit();
+  assert.equal(committedInstructionsHash(f.cwd, second, 1), legacy);
+  assert.notEqual(committedInstructionsHash(f.cwd, second), committedInstructionsHash(f.cwd, first));
+  assert.notEqual(committedInstructionsHash(f.cwd, first), legacy);
+  assert.throws(() => committedInstructionsHash(f.cwd, first, 3), /Unsupported instruction fingerprint/);
+});
+
+test('project without instructions has no fingerprint and no version', t => {
+  const f = repo(t, { 'README.md': 'Text\n' });
+  assert.equal(committedInstructionsHash(f.cwd, f.commit()), null);
+  const configuration = captureConfiguration(f.cwd);
+  assert.equal(configuration.instructionsHash, null);
+  assert.equal(Object.hasOwn(configuration, 'instructionsHashVersion'), false);
+});

@@ -7,6 +7,7 @@ import { posix } from 'node:path';
 const { join } = posix;
 import { normalizeFeedback, supersededFailures } from '../feedback/normalize/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
+import { classifyAgentPath } from '../agents/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
 export const hash = value => createHash('sha256')
@@ -82,7 +83,9 @@ function compactReport(report, digest, feedback) {
     summary: compact(report.summary), executionStatus: compact(report.status),
     category: compact(task.category), complexity: compact(task.complexity),
     configuration: { baseCommit: compact(configuration.baseCommit), model: compact(configuration.model),
-      instructionsHash: compact(configuration.instructionsHash), aiContextVersion: compact(configuration.aiContextVersion) },
+      instructionsHash: compact(configuration.instructionsHash),
+      ...(configuration.instructionsHashVersion ? { instructionsHashVersion: configuration.instructionsHashVersion } : {}),
+      aiContextVersion: compact(configuration.aiContextVersion) },
     verificationStatus: outcome.verificationStatus,
     criteria: limited(array(task.acceptanceCriteria), item => ({
       id: compact(item.id), description: compact(item.description),
@@ -198,18 +201,19 @@ function requiredText(value, name, max = 1000) {
   return value;
 }
 
-function validateTarget(path, kind) {
+function validateTarget(path, kind, stored) {
   requiredText(path, 'targetPath', 250);
   if (!/^[a-zA-Z0-9._/-]+$/.test(path) || path.startsWith('/') ||
       path.split('/').some(part => !part || part === '.' || part === '..')) { throw Error('Unsafe targetPath'); }
   if (/(^|\/)(?:node_modules|\.git|\.ai-context|self-improvement)(?:\/|$)/.test(path) ||
-      /^\.agents\/skills\/(?:learning-(?:agent|reviewer|evaluator|activator|monitor)|task-reporting)\//.test(path) ||
       /^ai-context(?:\.|-)/.test(path) || /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(path) ||
-      /(^|\/)bin\/ai-context\.mjs$/.test(path) || /^\.codex\/(?:config|agents)/.test(path) ||
+      /(^|\/)bin\/ai-context\.mjs$/.test(path) ||
       (/^\.github\//.test(path) && !/^\.github\/workflows\//.test(path))) { throw Error('Protected learning infrastructure target'); }
+  const agentPath = classifyAgentPath(path);
+  // Existing records stay readable; evaluation and activation still reject protected targets.
+  if (agentPath?.protected && !stored) { throw Error('Protected agent configuration target; use separate manual review'); }
   let targetKind;
-  if (path.split('/').at(-1) === 'AGENTS.md') { targetKind = 'instruction'; }
-  else if (path.startsWith('.agents/skills/')) { targetKind = 'skill'; }
+  if (agentPath && (!stored || kind === agentPath.type)) { targetKind = agentPath.type; }
   else if (path.startsWith('.github/workflows/')) { targetKind = 'workflow'; }
   else if (path.split('/').includes('tests') || /(?:\.test|_test)\.[a-z]+$/.test(path)) { targetKind = 'test'; }
   else if (path.endsWith('.md')) { targetKind = 'documentation'; }
@@ -218,7 +222,7 @@ function validateTarget(path, kind) {
   return path;
 }
 
-export function normalizeProposal(snapshot, input) {
+export function normalizeProposal(snapshot, input, { stored = false } = {}) {
   if (!object(input) || (input.status !== undefined && input.status !== 'PROPOSED')) {
     throw Error('Only PROPOSED artifacts are allowed');
   }
@@ -249,7 +253,7 @@ export function normalizeProposal(snapshot, input) {
   if (scope === 'single-incident' && (distinctIssues !== 1 || !['test', 'tooling', 'documentation'].includes(kind))) {
     throw Error('Single incidents may only propose a scoped test, tooling or documentation improvement');
   }
-  const targetPath = validateTarget(input.targetPath, kind);
+  const targetPath = validateTarget(input.targetPath, kind, stored);
   if (!Array.isArray(input.evaluations) || input.evaluations.length < 1 || input.evaluations.length > 5) {
     throw Error('Provide one to five evaluation ideas');
   }
@@ -284,7 +288,7 @@ export function readProposal(state, proposalId) {
   const { proposalId: stored, ...payload } = JSON.parse(asStorage(state).read(path));
   if (stored !== proposalId || hash(payload) !== proposalId) { throw Error('Proposal integrity mismatch'); }
   const snapshot = readSnapshot(state, payload.snapshotId);
-  const normalized = normalizeProposal(snapshot, payload);
+  const normalized = normalizeProposal(snapshot, payload, { stored: true });
   if (JSON.stringify(normalized) !== JSON.stringify(payload)) { throw Error('Invalid proposal artifact'); }
   return { proposal: { ...normalized, proposalId }, snapshot };
 }

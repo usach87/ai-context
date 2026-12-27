@@ -112,7 +112,23 @@ reliable session/model identity, start/end integrity, comparable evaluation and 
 unknown data must remain unknown. Do not weaken evaluation or quality gates.
 
 AGENTS.md and .agents/skills/ are the canonical portable entry points; adapt tool-specific
-loaders from the same source. Legacy .codex skill hashing/protected paths are retained for
-compatibility. Additional tool-specific instruction files used in trials must be included in
-the frozen evaluation context; the legacy instruction fingerprint is not an exhaustive
-inventory of every tool's configuration.
+loaders from the same source. 
+
+### Agent files
+
+`agents/index.mjs` is the only registry of agent-specific repository paths, at every directory level:
+
+| Agent | Instructions | Roles | Skills | Protected settings |
+|---|---|---|---|---|
+| Shared | AGENTS.md | — | .agents/skills/ | — |
+| Codex | AGENTS.override.md | .codex/agents/ | .codex/skills/ | everything in .codex/ |
+| Claude Code | CLAUDE.md, CLAUDE.local.md, .claude/rules/ | .claude/agents/ | .claude/skills/, .claude/commands/ | the rest of .claude/, .mcp.json |
+
+- Instructions and ordinary skills may be proposal targets (kinds instruction and skill). Roles, settings,
+  service skills of this package and everything in .codex/ require separate manual review.
+- A trial cannot change any file listed here.
+- configuration.instructionsHash covers instructions, roles and all skill files, not settings.
+  instructionsHashVersion is 2; records without it use version 1 (AGENTS.md and SKILL.md in .agents
+  and .codex). Different versions are never compared as the same instructions.
+- Ignored files, home-directory configuration and documents referenced by instructions are not covered;
+  declare tracked ones with --context-files.

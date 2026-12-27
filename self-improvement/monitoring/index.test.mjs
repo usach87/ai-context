@@ -1,3 +1,4 @@
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 import { version } from '../version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { prepareEvaluation, recordEvaluation, taskInput } from '../evaluation/in
 import { recordDecision, linkPr, readyToMerge, recordActivation, prepareRollback,
   recordRollback, approveRollback, readyRollback } from '../activation/index.mjs';
 
-import { prepareMonitoring, measureMonitoring, instructionHash } from './index.mjs';
+import { prepareMonitoring, measureMonitoring } from './index.mjs';
 
 function fixture(t, reviewStatus = 'pass') {
   const state = mkdtempSync(join(tmpdir(), 'example-eval-state-'));
@@ -106,7 +107,7 @@ function trials(f, setup = {}) {
         schemaVersion: 2, source: 'interactive-session', issue, runId, sessionId,
         startedAt: plan.createdAt, recordedAt: plan.createdAt, task: taskData, status: 'completed',
         outcome: normalizeOutcome(taskData, { criteria }), configuration: {
-          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
+          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm], instructionsHashVersion,
         }, usage, eventCount: 1,
       };
       const trialRoot = arm === 'baseline' ? f.cwd : f.variant;
@@ -224,7 +225,7 @@ function addReport(f, arm, n, options = {}) {
   const report = { schemaVersion: 2, source: 'interactive-session', issue, runId,
     startedAt: iso(start + (options.offset ?? 0)), recordedAt: iso(start + (options.offset ?? 0) + 3600000),
     status: 'completed', task, outcome, configuration: { aiContextVersion: version, model: cohort.model, baseCommit: base,
-      instructionsHash: instructionHash(f.cwd, base) }, findings: [], checks: [], decisions: [],
+      instructionsHash: committedInstructionsHash(f.cwd, base), instructionsHashVersion }, findings: [], checks: [], decisions: [],
     usage: { input_tokens: arm === 'baseline' ? 90 : 70, cached_input_tokens: 0, output_tokens: 10,
       reasoning_output_tokens: 0, total_tokens: arm === 'baseline' ? 100 : 80 }, eventCount: 1 };
   options.mutate?.(report);
@@ -278,6 +279,7 @@ test('worse acceptance overrides token improvement; exclude stale, dirty, repeat
   }
   addReport(f, 'post', 0, { offset: 10000 });
   addReport(f, 'post', 8, { mutate: r => { r.configuration.instructionsHash = 'a'.repeat(64); } });
+  addReport(f, 'post', 7, { mutate: r => { delete r.configuration.instructionsHashVersion; } });
   addReport(f, 'post', 9, { mutate: r => { r.configuration.baseCommit = f.baseline; } });
   addReport(f, 'baseline', 10, { issue: 500 });
   addReport(f, 'post', 10, { issue: 500 });
@@ -286,7 +288,7 @@ test('worse acceptance overrides token improvement; exclude stale, dirty, repeat
   assert.equal(result.recommendation, 'REVIEW_AND_CONSIDER_MANUAL_ROLLBACK');
   assert.equal(result.excluded.duplicateIssue, 1);
   assert.equal(result.excluded.overlappingIssue, 1);
-  assert.equal(result.excluded.exposure, 2);
+  assert.equal(result.excluded.exposure, 3);
   assert.equal(result.post.issues, 5);
   assert.equal(result.post.metrics.success.mean, 0.8);
 });

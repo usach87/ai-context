@@ -1,3 +1,4 @@
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 import { version } from '../version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +10,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { startTrial, finishTrial } from '../evaluation/integrity.mjs';
 import { openProject } from '../config.mjs';
 import { ProjectStorage, prepareExport } from '../storage/project-storage.mjs';
-import { prepareMonitoring, measureMonitoring, instructionHash } from '../monitoring/index.mjs';
+import { prepareMonitoring, measureMonitoring } from '../monitoring/index.mjs';
 import { monitoringHistory } from '../monitoring/shared.mjs';
 import { digest, json } from '../storage/project-records.mjs';
 import { LifecycleManager } from '../lifecycle/manager/index.mjs';
@@ -286,7 +287,7 @@ function trials(f, setup = {}) {
         schemaVersion: 2, source: 'interactive-session', issue, runId, sessionId,
         startedAt: plan.createdAt, recordedAt: plan.createdAt, task: taskData, status: 'completed',
         outcome: normalizeOutcome(taskData, { criteria }), configuration: {
-          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm],
+          aiContextVersion: version, baseCommit: plan[arm + 'Commit'], model: plan.model, instructionsHash: plan.instructionHashes[arm], instructionsHashVersion,
         }, usage, eventCount: 1,
       };
       const trialRoot = arm === 'baseline' ? f.cwd : f.variant;
@@ -593,7 +594,7 @@ test('shared monitoring measures only merged evidence, binds activation, exports
       const status=arm==='baseline'&&i===0?'failed':'passed';
       const report={schemaVersion:2,issue:'task-'+arm+'-'+i,runId:randomUUID(),source:'interactive-session',
         startedAt:iso(start),recordedAt:iso(start+3600000),summary:'Synthetic monitoring fixture',status:'completed',task,
-        configuration:{baseCommit:base,instructionsHash:instructionHash(f.cwd,base),model:input.model,aiContextVersion:version},
+        configuration:{baseCommit:base,instructionsHash:committedInstructionsHash(f.cwd,base),instructionsHashVersion,model:input.model,aiContextVersion:version},
         usage:null,usageByRole:{root:null,subagents:null},telemetry:{status:'unavailable',reason:'trace-missing'},
         outcome:normalizeOutcome(task,{criteria:[{id:'check',status,source:'test',evidence:'Fixture observation'}],
           revisionCount:1,humanInterventions:0,unresolvedFindings:0}),
@@ -723,7 +724,7 @@ test('FULL E2E: two tasks, collected feedback, trigger, portable review, trials,
       const status=arm==='baseline'&&i===0?'failed':'passed';
       const report={schemaVersion:2,issue:'task-'+arm+'-'+i,runId:randomUUID(),source:'interactive-session',
         startedAt:iso(start),recordedAt:iso(start+3600000),summary:'Synthetic monitoring fixture',status:'completed',task,
-        configuration:{baseCommit:base,instructionsHash:instructionHash(f.cwd,base),model:input.model,aiContextVersion:version},
+        configuration:{baseCommit:base,instructionsHash:committedInstructionsHash(f.cwd,base),instructionsHashVersion,model:input.model,aiContextVersion:version},
         usage:null,usageByRole:{root:null,subagents:null},telemetry:{status:'unavailable',reason:'trace-missing'},
         outcome:normalizeOutcome(task,{criteria:[{id:'check',status,source:'test',evidence:'Fixture observation'}],
           revisionCount:1,humanInterventions:0,unresolvedFindings:0}),

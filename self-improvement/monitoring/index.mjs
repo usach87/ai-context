@@ -12,6 +12,7 @@ import { supersededFailures } from '../feedback/normalize/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { sumUsage } from '../reporting/index.mjs';
 import { readBaselineConfig } from '../config.mjs';
+import { committedInstructionsHash, instructionsHashVersion } from '../agents/index.mjs';
 import { sourcePolicy, readSource, sharedEvidence, reportedTokens, selectionEvidence, monitoringHistory } from './shared.mjs';
 
 const day = 86400000;
@@ -57,20 +58,6 @@ function ancestor(cwd, base, head) {
 
 function treeEntry(cwd, commit, target) {
   return gitText(cwd, 'ls-tree', commit, '--', target);
-}
-
-// Mirror the clean tracked-file portion of Task Report v2's working-tree fingerprint.
-export function instructionHash(cwd, commit) {
-  if (!sha.test(commit)) { throw Error('Invalid commit'); }
-  const paths = git(cwd, 'ls-tree', '-r', '--name-only', '-z', commit).toString('utf8').split('\0')
-    .filter(path => /(^|\/)AGENTS\.md$/.test(path) ||
-      /(^|\/)(?:\.agents|\.codex)\/skills\/.*\/SKILL\.md$/.test(path)).sort();
-  const result = createHash('sha256');
-  for (const path of paths) {
-    const content = git(cwd, 'show', commit + ':' + path);
-    result.update(JSON.stringify([path, createHash('sha256').update(content).digest('hex')]));
-  }
-  return paths.length ? result.digest('hex') : null;
 }
 
 function activationContext(state, proposalId, cwd) {
@@ -155,13 +142,14 @@ export function prepareMonitoring(state, proposalId, input, cwd = process.cwd(),
   const baseline = identity.baselineCommit;
   const activated = event.data.mergeCommit;
   const sourceAtPrepare = source ? readSource(cwd, config, source, { activation: activated }).commit : null;
-  const instructionHashes = { baseline: instructionHash(cwd, baseline), post: instructionHash(cwd, activated) };
+  const instructionHashes = { baseline: committedInstructionsHash(cwd, baseline),
+    post: committedInstructionsHash(cwd, activated) };
   if (!instructionHashes.baseline || !instructionHashes.post) {
     throw Error('Missing tracked instruction fingerprint');
   }
   const payload = {
     schemaVersion: 1, aiContextVersion: version, activationId, proposalId, identity, cohort, primaryMetric,
-    mergeCommit: activated, instructionHashes, preparedAt: now,
+    mergeCommit: activated, instructionHashes, instructionsHashVersion, preparedAt: now,
     windows: { baseline: [new Date(merged - windowDays * day).toISOString(), event.data.mergedAt],
       post: [now, new Date(start + windowDays * day).toISOString()] },
     followupDays, minIssues, minCoverage, rateThreshold: 0.1, relativeThreshold: 0.1,
@@ -192,7 +180,10 @@ function readReports(state) {
 
 function exposure(plan, report, arm, cwd) {
   const commit = report.configuration?.baseCommit;
-  if (!sha.test(commit ?? '') || report.configuration.instructionsHash !== plan.instructionHashes[arm]) {
+  // Records and plans without a version use fingerprint version 1; versions are never compared.
+  const hashVersion = plan.instructionsHashVersion ?? 1;
+  if (!sha.test(commit ?? '') || (report.configuration.instructionsHashVersion ?? 1) !== hashVersion ||
+      report.configuration.instructionsHash !== plan.instructionHashes[arm]) {
     return false;
   }
   const { baselineCommit, targetPath } = plan.identity;
@@ -200,7 +191,7 @@ function exposure(plan, report, arm, cwd) {
   try {
     if (!(arm === 'baseline' ? ancestor(cwd, commit, version) : ancestor(cwd, version, commit))) { return false; }
     if (treeEntry(cwd, commit, targetPath) !== treeEntry(cwd, version, targetPath) ||
-        instructionHash(cwd, commit) !== plan.instructionHashes[arm]) { return false; }
+        committedInstructionsHash(cwd, commit, hashVersion) !== plan.instructionHashes[arm]) { return false; }
     // A changed-then-restored target is not continuous exposure.
     if (arm === 'post' && gitText(cwd, 'log', '--full-history', '--format=%H',
       version + '..' + commit, '--', targetPath)) { return false; }

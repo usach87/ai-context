@@ -4,6 +4,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 import { localTree, treeHash } from '../feedback/code-evidence.mjs';
 import { protectTarget } from '../activation/candidate.mjs';
+import { classifyAgentPath } from '../agents/index.mjs';
 import { readBaselineConfig } from '../config.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -72,7 +73,7 @@ function assertHead(cwd, plan, arm) {
   }
 }
 function protectedPath(path, plan, config) {
-  if (/(^|\/)AGENTS\.md$|(^|\/)SKILL\.md$/.test(path) ||
+  if (classifyAgentPath(path) || /(^|\/)SKILL\.md$/.test(path) ||
       plan.hardening.contextFiles.includes(path) || path === plan.targetPath) { return true; }
   try { protectTarget(path, config); return false; } catch { return true; }
 }
