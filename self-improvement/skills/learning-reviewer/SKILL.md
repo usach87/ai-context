@@ -41,7 +41,8 @@ for tracked contents).
    For a passing review suggest a path in the conclusion, with a reason: ordinary PR (small, one PR
    reverts it), Evaluation (large rewrite, noticeably longer tasks, disputed effect) or manual decision
    (agent roles and settings, protected paths, any weakening of checks). If unclear, suggest the stricter
-   one. Weakened checks and role changes are never an ordinary PR. The owner approves the path.
+   one. Weakened checks and role changes are never an ordinary PR.
+   Targets rejected by `learning propose` have no adoption record; the decision is documented in their PR. The owner approves the path.
 5. Root records the draft outside the repo with
    `npx --no-install ai-context review record --proposal=ID --review=/tmp/learning-review.json`.
    Return the resulting review ID, verdict and rationale. A revised proposal has a new proposal ID;

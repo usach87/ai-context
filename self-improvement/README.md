@@ -263,10 +263,12 @@ in the review conclusion; the owner approves it. If the choice is unclear, take 
 
 | Path | When | What is required |
 |---|---|---|
-| 1. Ordinary PR | Small addition to instructions, documentation or tests that one PR can revert | Review, adoption record, owner merge, check on time |
+| 1. Ordinary PR | Small addition to instructions, documentation or tests that is easy to undo | Review, adoption record, owner merge, check on time |
 | 2. Evaluation | Large instruction rewrite, a rule that noticeably lengthens every task, disputed effect | Sections 5–7 |
-| 3. Manual decision | Agent roles and settings, other protected paths, any weakening of checks | Separate review, explicit owner decision, adoption record |
+| 3. Manual decision | Agent roles and settings, other protected paths, any weakening of checks | Separate review, explicit owner decision, adoption record if a proposal exists |
 
+`learning propose` rejects agent roles and settings, dependencies and the package's own configuration and skills,
+so such changes have no proposal or adoption record: the owner's decision is documented in the PR itself.
 Weakening checks and changing agent roles never go through path 1. The CLI rejects path 1 for protected
 targets; it cannot recognize weakened checks in other files, so the reviewer and owner must.
 Records, commands and the check: [Adoption](learning/README.md#adoption-without-evaluation).

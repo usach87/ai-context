@@ -30,7 +30,8 @@ observations without recipes remain valid. Nothing is committed/pushed by the pa
 ## Adoption without Evaluation
 
 Records for paths 1 and 3 of [Path after review](../README.md#path-after-review). They need Project Storage
-and a local independent PASS_FOR_EVALUATION review whose baseline is in the current history.
+and a local independent PASS_FOR_EVALUATION review whose baseline is in the current history. If the target
+changed on the base branch since that review, review again. A configured base ref and full Git history are required.
 Path 2 uses the Activation records instead.
 
 Create the adoption in the same PR as the change. adoption.json:
@@ -52,7 +53,7 @@ Create the adoption in the same PR as the change. adoption.json:
 - path: pull-request (rejected for protected targets) or manual-review.
 - metric.eligible fixes which tasks count before results are known. direction: decrease or increase.
 - baseline: null when there is no earlier data; unknown is not zero. runRefs: up to 50 published reports.
-- checkAfterTasks: required, 1–500, no default. The fallback is always 30 days from createdAt.
+- checkAfterTasks: required, 1–50 (one snapshot holds at most 50 runs), no default. The fallback is always 30 days from createdAt.
 
 ```sh
 npx --no-install ai-context learning adopt --proposal=PROPOSAL_ID --adoption=/tmp/adoption.json
@@ -84,12 +85,18 @@ npx --no-install ai-context storage preview --artifact=learning/adoption-results
 npx --no-install ai-context storage export --artifact=learning/adoption-results/RESULT_ID.json
 ```
 
-Export the snapshot recipe before the result. decision is KEEP, REVISE, REMOVE or EXTEND. EXTEND requires a new
+Prepare the snapshot after the adoption is merged and export its recipe before the result. observed.eligible cannot
+exceed the snapshot tasks that worked with the rule. decision is KEEP, REVISE, REMOVE or EXTEND. EXTEND requires a new
 checkAfterTasks and restarts both limits: only tasks started with the merged EXTEND result count. Other decisions
 are final and take null. KEEP requires observed counts. If the 30 days passed with few eligible tasks, draw no
 conclusion about benefit: use EXTEND or ask the owner.
 The result is an observation on different tasks and a small sample, not proof, and a recommendation to the owner.
-Changing or removing the rule is a separate PR; there is no automatic rollback.
+Changing or removing the rule is a separate PR; there is no automatic rollback. Records are immutable: when undoing
+the change keep `.ai-context` as is and record the outcome as REMOVE; a full `git revert` fails validation.
+
+If parallel PRs both add an adoption of one proposal or a final result, `storage validate --base` rejects the second PR
+once it is updated from the base branch. If both were merged anyway, history stays readable: the earliest adoption and
+the earliest final result by createdAt are effective, the others are listed in `conflicts`.
 
 ## Restore in another clone
 

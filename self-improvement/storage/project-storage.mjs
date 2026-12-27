@@ -6,7 +6,7 @@ import { localTree, treeHash, blobSha } from '../feedback/code-evidence.mjs';
 import { LocalStorage } from './index.mjs';
 import { projectDirectory, validateProjectStorage } from './project-config.mjs';
 import { createRecord, parseRecord, projectId, runId, kinds, digest, json,
-  maxArtifactBytes, maxRecords, maxStoreBytes, validateRetrospectiveLinks } from './project-records.mjs';
+  maxArtifactBytes, maxRecords, maxStoreBytes, validateRetrospectiveLinks, validateNewAdoptions } from './project-records.mjs';
 import { cliTaskKey } from '../identity.mjs';
 import { readFeedback, requireRun } from '../feedback/index.mjs';
 import { sharedFeedback } from '../feedback/normalize/index.mjs';
@@ -158,6 +158,7 @@ export class ProjectStorage {
     if (requireReport && !base) { throw Error('--require-report needs --base=FULL_COMMIT_SHA'); }
     if (committed) { this.assertCommitted(contents); }
     const added = base ? this.compareTree(base, contents) : new Set(contents.keys());
+    if (base) { validateNewAdoptions(records, added); }
     const unverifiedFeedbackHeads = this.verifyFeedbackHeads(records, contents, added);
     const newReports = [...added].filter(key => records.get(key)?.kind === 'report').length;
     if (requireReport && !newReports) { throw Error('At least one new task report is required for this PR'); }
@@ -177,6 +178,7 @@ export class ProjectStorage {
   }
   write(entries) {
     const { contents } = this.read();
+    const added = entries.map(item => item.key).filter(key => !contents.has(key));
     for (const { key, content } of entries) {
       parseRecord(this.id, key, content);
       if (contents.has(key) && contents.get(key) !== content) { throw Error('Immutable project artifact conflict: ' + key); }
@@ -197,6 +199,7 @@ export class ProjectStorage {
     const records = new Map([...contents].filter(([key]) => key !== manifestName)
       .map(([key, text]) => [key, parseRecord(this.id, key, text)]));
     validateRetrospectiveLinks(records);
+    validateNewAdoptions(records, added);
     this.verifyFeedbackHeads(records, contents, entries.map(item => item.key));
     for (const { key, content } of entries) {
       this.store.mkdir(posix.dirname(key));

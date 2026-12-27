@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -73,13 +73,12 @@ function fixture(t, { targetPath = 'docs/guide.md', status = 'pass', adoptions =
   commit();
   const input = { reviewId: review.reviewId, path: 'pull-request', metric, baseline: { matched: 1, eligible: 2, runRefs: refs }, checkAfterTasks: 2 };
   const adopt = () => { const saved = saveAdoption(project, proposalId, input, at(0)); publish(saved.artifact); return saved; };
-  const conclude = (adoptionId, values, days) => {
-    const prep = retrospective();
+  const conclude = (adoptionId, values, days, prep = retrospective()) => {
     const saved = saveAdoptionResult(project, adoptionId, { snapshotId: prep.snapshotId, conclusion: 'Observed', ...values }, at(days));
     publish(prep.artifact); publish(prep.retrospective); publish(saved.artifact);
     return saved;
   };
-  return { temp, root, git, commit, project, storage, put, publish, proposalId, input, adopt, conclude, refs, snapshotId: first.snapshotId };
+  return { retrospective, temp, root, git, commit, project, storage, put, publish, proposalId, input, adopt, conclude, refs, snapshotId: first.snapshotId };
 }
 const signal = f => check(f.project).signals.find(item => item.type === 'ADOPTION_DUE');
 
@@ -118,10 +117,11 @@ test('date fallback uses commit time; EXTEND restarts both limits and a final re
   assert.equal(signal(f).triggered, false);
   f.commit(30);
   assert.equal(signal(f).adoptions[0].due, 'DAYS');
-  const invalid = values => () => saveAdoptionResult(f.project, adoptionId, { snapshotId: f.snapshotId, conclusion: 'Invalid', ...values }, at(30));
+  const prep = f.retrospective();
+  const invalid = values => () => saveAdoptionResult(f.project, adoptionId, { snapshotId: prep.snapshotId, conclusion: 'Invalid', ...values }, at(30));
   assert.throws(invalid({ observed: null, decision: 'KEEP' }), /KEEP requires observed/);
   assert.throws(invalid({ observed: null, decision: 'EXTEND' }), /checkAfterTasks/);
-  f.conclude(adoptionId, { observed: null, decision: 'EXTEND', checkAfterTasks: 1 }, 30);
+  f.conclude(adoptionId, { observed: null, decision: 'EXTEND', checkAfterTasks: 1 }, 30, prep);
   const extended = f.commit(31);
   assert.equal(signal(f).triggered, false, 'earlier tasks do not count after EXTEND');
   f.put(report(20, extended)); f.commit(32);
@@ -156,6 +156,9 @@ test('adoption requires a passed review, explicit limit, known evidence and an u
   assert.throws(() => save({ reviewId: 'a'.repeat(64) }), /PASS_FOR_EVALUATION/);
   assert.throws(() => save({ path: 'evaluation' }), /enum/);
   assert.throws(() => save({ checkAfterDays: 5 }), /fields/);
+  assert.throws(() => save({ metric: { ...metric, note: 'x' } }), /metric fields/);
+  assert.throws(() => save({ checkAfterTasks: 51 }), /checkAfterTasks/);
+  assert.doesNotThrow(() => save({ baseline: { ...f.input.baseline, runRefs: f.refs.slice().reverse() } }));
   assert.throws(() => save({ baseline: { matched: 3, eligible: 2, runRefs: [] } }), /matched/);
   const unknown = save({ baseline: { matched: 1, eligible: 2, runRefs: ['run:task-99:' + uuid(99)] } });
   assert.throws(() => f.publish(unknown.artifact), /missing report/);
@@ -182,4 +185,99 @@ test('rule is off unless configured; CLI creates and lists adoptions', t => {
   assert.equal(signal(f), undefined);
   assert.equal(run('adoptions').adoptions[0].adoptionId, adoptionId);
   assert.equal(run('status', '--proposal=' + f.proposalId).adoption.state, 'ACTIVE');
+});
+
+const branch = (f, name, action) => { f.git('checkout', '-qb', name, 'main'); const value = action(); f.commit(); return value; };
+const mergeBoth = (f, ...names) => { f.git('checkout', '-q', 'main'); names.forEach(name => f.git('merge', '-q', '--no-edit', name)); };
+
+test('parallel merged adoptions and results stay readable; the earliest is effective and new conflicts are refused', t => {
+  const f = fixture(t);
+  const adoptAt = days => () => { const saved = saveAdoption(f.project, f.proposalId, f.input, at(days)); f.publish(saved.artifact); return saved.adoptionId; };
+  const first = branch(f, 'a', adoptAt(0)), second = branch(f, 'b', adoptAt(1));
+  const added = f.git('rev-parse', 'main');
+  mergeBoth(f, 'a', 'b');
+  assert.throws(() => f.storage.validate({ base: added }), /more than one adoption/);
+  f.storage.validate({ base: f.git('rev-parse', 'HEAD') });
+  const { adoption } = portableStatus(f.project, f.proposalId);
+  assert.deepEqual([adoption.adoptionId, adoption.conflicts], [first, [second]]);
+  assert.doesNotThrow(() => check(f.project));
+  f.put(report(10, f.git('rev-parse', 'HEAD'))); f.commit(31);
+  const prep = f.retrospective(); f.publish(prep.artifact); f.publish(prep.retrospective); f.commit(31);
+  const result = (values, days) => () => f.publish(saveAdoptionResult(f.project, first,
+    { snapshotId: prep.snapshotId, observed: { matched: 0, eligible: 1 }, conclusion: 'Observed', ...values }, at(days)).artifact);
+  branch(f, 'keep', result({ decision: 'KEEP' }, 31)); branch(f, 'revise', result({ decision: 'REVISE' }, 32));
+  branch(f, 'extend', result({ decision: 'EXTEND', checkAfterTasks: 3 }, 33));
+  mergeBoth(f, 'keep', 'revise', 'extend');
+  f.storage.validate();
+  const final = portableStatus(f.project, f.proposalId).adoption;
+  assert.equal(final.state, 'KEEP'); assert.equal(final.conflicts.length, 3);
+  assert.throws(result({ decision: 'REMOVE' }, 34), /final result/);
+});
+
+test('stale branch sees the merged adoption', t => {
+  const f = fixture(t);
+  f.git('branch', 'stale');
+  f.adopt(); f.commit(); f.git('checkout', '-q', 'stale');
+  assert.equal(portableStatus(f.project, f.proposalId).adoption.state, 'ACTIVE');
+  assert.throws(() => saveAdoption(f.project, f.proposalId, f.input), /already adopted/);
+});
+
+test('progress is the same in another clone and refuses a shallow one', t => {
+  const f = fixture(t);
+  f.adopt(); f.commit();
+  // Follow-up work on a branch that is later squashed: its commit exists only in this clone.
+  f.git('checkout', '-qb', 'squashed'); const lost = f.commit(1); f.git('checkout', '-q', 'main');
+  f.put(report(10, lost), report(11, lost)); f.commit(2);
+  assert.equal(signal(f).actual, 0);
+  const clone = (name, ...args) => {
+    const root = join(f.temp, name);
+    execFileSync('git', ['clone', '-q', ...args, 'file://' + f.root, root], { stdio: 'ignore' });
+    return { project: { ...f.project, root } };
+  };
+  assert.deepEqual(signal(clone('full')), signal(f));
+  assert.throws(() => check(clone('shallow', '--depth=1').project), /shallow/);
+});
+
+test('protection or target changed after review, and a result without observed tasks, are refused', t => {
+  const f = fixture(t);
+  const save = () => saveAdoption(f.project, f.proposalId, f.input, at(0));
+  const path = join(f.root, 'ai-context.config.json'), config = JSON.parse(readFileSync(path, 'utf8'));
+  const original = f.git('rev-parse', 'HEAD');
+  writeFileSync(path, json({ ...config, evaluation: { ...config.evaluation, controlsPath: 'docs/guide.md' } })); f.commit();
+  assert.throws(save, /Protected/);
+  f.git('reset', '-q', '--hard', original);
+  mkdirSync(join(f.root, 'docs')); writeFileSync(join(f.root, 'docs/guide.md'), 'changed\n'); f.commit();
+  assert.throws(save, /Target changed/);
+  f.git('reset', '-q', '--hard', original);
+  // The adopting branch itself may contain the change.
+  f.git('checkout', '-qb', 'change');
+  mkdirSync(join(f.root, 'docs'), { recursive: true }); writeFileSync(join(f.root, 'docs/guide.md'), 'changed\n');
+  const { adoptionId } = f.adopt(); const adopted = f.commit();
+  const keep = (snapshotId, eligible) => () => saveAdoptionResult(f.project, adoptionId,
+    { snapshotId, observed: { matched: 0, eligible }, decision: 'KEEP', conclusion: 'Early' }, at(1));
+  assert.throws(keep(f.snapshotId, 1), /not effective/);
+  f.git('checkout', '-q', 'main'); f.git('merge', '-q', '--ff-only', 'change');
+  assert.throws(keep(f.snapshotId, 1), /before the adoption/);
+  f.put(report(10, adopted)); f.commit(31);
+  const { snapshotId } = f.retrospective();
+  assert.throws(keep(snapshotId, 2), /exceed 1/);
+  assert.doesNotThrow(keep(snapshotId, 1));
+});
+
+test('storage refuses a new adoption on a review with failed checks', t => {
+  const f = fixture(t);
+  const review = JSON.parse(f.project.store.read(f.project.store.list('learning/reviews').map(name => 'learning/reviews/' + name)[0]));
+  const forged = createRecord('fixture', 'review', { ...review, reviewId: 'b'.repeat(64),
+    checks: review.checks.map(item => ({ ...item, status: 'fail' })) });
+  const { adoptionId, ...payload } = JSON.parse(f.project.store.read(saveAdoption(f.project, f.proposalId, f.input, at(0)).artifact));
+  assert.throws(() => f.storage.write([forged, createRecord('fixture', 'adoption', { ...payload, reviewId: 'b'.repeat(64) })]), /six checks/);
+});
+
+test('missing base configuration does not break status', t => {
+  const f = fixture(t);
+  f.adopt(); f.commit();
+  const { triggers, ...selfImprovement } = f.project.config.selfImprovement;
+  const project = { ...f.project, config: { ...f.project.config, selfImprovement, github: undefined } };
+  assert.equal(portableStatus(project, f.proposalId).adoption.state, 'BASE_UNAVAILABLE');
+  assert.throws(() => saveAdoption(project, f.proposalId, f.input), /base/);
 });

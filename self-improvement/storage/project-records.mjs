@@ -318,7 +318,7 @@ function retrospective(value) {
 }
 export const checkAfterDays = 30;
 const taskCount = value => {
-  if (!Number.isSafeInteger(value) || value < 1 || value > 500) { throw Error('checkAfterTasks must be explicit, 1–500'); }
+  if (!Number.isSafeInteger(value) || value < 1 || value > 50) { throw Error('checkAfterTasks must be explicit, 1–50'); }
   return value;
 };
 const observed = value => {
@@ -348,34 +348,66 @@ function adoptionResult(value) {
   if (payload.decision === 'KEEP' && !payload.observed) { throw Error('KEEP requires observed tasks; otherwise use EXTEND'); }
   return identified(payload, 'resultId', value.resultId);
 }
+const recordsOf = (records, kind) => [...records.values()].filter(entry => entry.kind === kind).map(entry => entry.record);
+const byTime = key => (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a[key].localeCompare(b[key]);
+// Parallel PRs can merge several records for one proposal or adoption. History must stay readable, so the
+// earliest adoption and the earliest final result are effective and the rest are reported as conflicts.
+export function effectiveAdoptions(records) {
+  const groups = new Map();
+  for (const adoption of recordsOf(records, 'adoption').sort(byTime('adoptionId'))) {
+    groups.set(adoption.proposalId, [...groups.get(adoption.proposalId) ?? [], adoption]);
+  }
+  return [...groups.values()].map(([adoption, ...duplicates]) => {
+    const results = recordsOf(records, 'adoption-result').filter(item => item.adoptionId === adoption.adoptionId).sort(byTime('resultId'));
+    const end = results.findIndex(item => item.decision !== 'EXTEND');
+    return { adoption, results: end < 0 ? results : results.slice(0, end + 1), final: results[end] ?? null,
+      conflicts: [...duplicates.map(item => item.adoptionId), ...(end < 0 ? [] : results.slice(end + 1).map(item => item.resultId))] };
+  });
+}
 function validateAdoptionLinks(records, runs, recipes) {
-  const byKind = kind => [...records.values()].filter(entry => entry.kind === kind).map(entry => entry.record);
-  const proposals = new Map(byKind('proposal').map(item => [item.proposalId, item]));
-  const reviews = new Map(byKind('review').map(item => [item.reviewId, item]));
-  const adoptions = new Map(), adopted = new Set(), results = new Map();
-  for (const record of byKind('adoption')) {
+  const proposals = new Map(recordsOf(records, 'proposal').map(item => [item.proposalId, item]));
+  const reviews = new Map(recordsOf(records, 'review').map(item => [item.reviewId, item]));
+  const adoptions = new Map();
+  for (const record of recordsOf(records, 'adoption')) {
     const proposal = proposals.get(record.proposalId), review = reviews.get(record.reviewId);
     if (!proposal || !review || review.proposalId !== record.proposalId || review.snapshotId !== proposal.snapshotId ||
         !review.independent || review.verdict !== 'PASS_FOR_EVALUATION') {
       throw Error('Adoption requires its proposal and independent PASS_FOR_EVALUATION review');
     }
-    // Built-in protection only; project configuration is checked when the record is created.
-    if (record.path === 'pull-request') { protectTarget(proposal.targetPath, {}); }
-    if (adopted.has(record.proposalId)) { throw Error('Proposal has more than one adoption'); }
     if (record.baseline?.runRefs.some(ref => !runs.has(ref))) { throw Error('Adoption baseline references missing report'); }
-    adopted.add(record.proposalId); adoptions.set(record.adoptionId, record);
+    adoptions.set(record.adoptionId, record);
   }
-  for (const record of byKind('adoption-result')) {
+  for (const record of recordsOf(records, 'adoption-result')) {
     const parent = adoptions.get(record.adoptionId);
     if (!parent || !recipes.has(record.snapshotId) || Date.parse(record.createdAt) < Date.parse(parent.createdAt)) {
       throw Error('Adoption result requires an earlier adoption and a published snapshot recipe');
     }
-    results.set(record.adoptionId, [...results.get(record.adoptionId) ?? [], record]);
   }
-  for (const items of results.values()) {
-    const final = items.filter(item => item.decision !== 'EXTEND');
-    if (final.length > 1 || (final.length && items.some(item => Date.parse(item.createdAt) > Date.parse(final[0].createdAt)))) {
-      throw Error('Adoption has conflicting or later results after the final one');
+}
+// Stricter rules for records being added. Never apply them to history: a later package may protect more paths.
+export function validateNewAdoptions(records, added) {
+  const entries = [...added].map(key => records.get(key)).filter(Boolean);
+  const effective = effectiveAdoptions(records);
+  for (const { kind, record } of entries) {
+    if (kind === 'adoption') {
+      const { targetPath } = recordsOf(records, 'proposal').find(item => item.proposalId === record.proposalId);
+      const { checks } = recordsOf(records, 'review').find(item => item.reviewId === record.reviewId);
+      if (new Set(checks.map(item => item.id)).size !== 6 || checks.some(item => item.status !== 'pass')) {
+        throw Error('Adoption requires a review with all six checks passed');
+      }
+      // Built-in protection only; project configuration is checked when the record is created.
+      if (record.path === 'pull-request') { protectTarget(targetPath, {}); }
+      if (recordsOf(records, 'adoption').filter(item => item.proposalId === record.proposalId).length > 1) {
+        throw Error('Proposal has more than one adoption');
+      }
+    } else if (kind === 'adoption-result') {
+      const group = effective.find(item => item.adoption.adoptionId === record.adoptionId);
+      const all = recordsOf(records, 'adoption-result').filter(item => item.adoptionId === record.adoptionId);
+      if (!group || group.results.length !== all.length) { throw Error('Adoption has conflicting or later results after the final one'); }
+      const recipe = recordsOf(records, 'snapshot').find(item => item.snapshotId === record.snapshotId);
+      if (record.observed?.eligible > new Set(recipe.runRefs.map(ref => ref.split(':')[1])).size) {
+        throw Error('Observed eligible tasks exceed the snapshot');
+      }
     }
   }
 }
