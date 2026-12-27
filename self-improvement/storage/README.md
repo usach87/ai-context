@@ -80,6 +80,8 @@ run the full learning cycle separately only when enough evidence warrants it.
   feedback/event-<id>.json
   learning/proposals/proposal-<id>.json
   learning/reviews/review-<id>.json
+  learning/adoptions/adoption-<id>.json
+  learning/adoption-results/result-<id>.json
   learning/evaluations/plans/plan-<id>.json
   learning/evaluations/results/evaluation-<id>.json
   activation/event-<id>.json

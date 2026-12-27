@@ -13,23 +13,10 @@ any agent with a trusted Git/Node.js checkout. GitHub-API-only agents may use th
 | codex | Existing explicit adapter mode | Codex JSONL when available |
 | claude | Explicit adapter mode or auto with CLAUDE_CODE_SESSION_ID | Claude Code session JSONL when available |
 
-Two interactive adapters are implemented: Codex and Claude Code. Codex optional configuration:
-`telemetry.codex.sessionsPath` (defaults to `~/.codex/sessions`), CODEX_SESSION_ID or
-CODEX_THREAD_ID (UUID). New default config is vendor-neutral: `"telemetry": {"enabled": true}`.
-Existing configuration and explicit mode remain valid. Disable token capture with telemetry.enabled=false.
-
-Claude Code: CLAUDE_CODE_SESSION_ID (UUID, set by Claude Code for its Bash tool) and optional
-`telemetry.claude.projectsPath` (defaults to `~/.claude/projects`; set it when CLAUDE_CONFIG_DIR is
-changed). The root trace is `<projectsPath>/<project>/<sessionId>.jsonl` and must be unique.
-Each API message is counted once (Claude Code writes one record per content block with the same
-message id); `<synthetic>` messages are ignored. Usage maps to the normalized fields as
-input_tokens = input + cache_creation_input + cache_read_input, cached_input_tokens = cache_read_input,
-reasoning_output_tokens = thinking tokens (subset of output), total = input + output.
-Subagents are read from `<project>/<sessionId>/subagents/agent-<agentId>.jsonl` only for agents whose
-launch result appears in the root trace after the start boundary; legacy in-file sidechain records after
-the boundary are also counted. A subagent launched before start is not attributed to the task. Tool
-actions keep only tool name and call id, never inputs or results. When both Codex and Claude Code
-identities are present, auto mode is ambiguous and falls back to manual.
+Default config is vendor-neutral: `"telemetry": {"enabled": true}`. Existing configuration and
+explicit modes remain valid. Disable token capture with telemetry.enabled=false.
+Tool actions keep only tool name and call id, never inputs or results. When identities of several
+adapters are present, auto mode is ambiguous and falls back to manual.
 The supported session identity is still required for interactive mode; never reconstruct a failed
 start boundary or substitute another session. Complete active runs before upgrading package versions.
 
@@ -40,23 +27,42 @@ can contribute real quality evidence to learning and task-volume triggers. Contr
 interactive-session Monitoring cohorts require genuine matching model/session evidence; they do not
 accept manual reports as a substitute.
 
+## Codex adapter
+
+Identity: CODEX_SESSION_ID or CODEX_THREAD_ID (UUID). Optional `telemetry.codex.sessionsPath`
+defaults to `~/.codex/sessions`. Relevant lines: token_usage_record, turn_context and tool calls.
+Responses are linked by root turn and deduplicated by thread/response ID. Child traces are selected by
+`session_meta.session_id` on line 1; traces of other sessions are skipped without reading. Forked
+subagents copy the parent history without token records, so they are not double counted. Legacy child
+traces without session_meta are still read with the root-turn rule. Legacy array-based exports in
+`codex.mjs` remain for API users.
+
+## Claude Code adapter
+
+Identity: CLAUDE_CODE_SESSION_ID (UUID, set by Claude Code for its Bash tool). Optional
+`telemetry.claude.projectsPath` defaults to `~/.claude/projects`; set it when CLAUDE_CONFIG_DIR is
+changed. The root trace is `<projectsPath>/<project>/<sessionId>.jsonl` and must be unique.
+Relevant lines: assistant records and subagent launches.
+Each API message is counted once (one record is written per content block with the same
+message id); `<synthetic>` messages are ignored. Usage maps to the normalized fields as
+input_tokens = input + cache_creation_input + cache_read_input, cached_input_tokens = cache_read_input,
+reasoning_output_tokens = thinking tokens (subset of output), total = input + output.
+Subagents are read from `<project>/<sessionId>/subagents/agent-<agentId>.jsonl` only for agents whose
+launch result appears in the root trace after the start boundary; legacy in-file sidechain records after
+the boundary are also counted. A subagent launched before start is not attributed to the task.
+
 ## Streaming trace reading
 
-Adapters stream traces line by line and parse only relevant lines (Codex: token_usage_record,
-turn_context and tool calls; Claude Code: assistant records and subagent launches), so memory
+Adapters stream traces line by line and parse only relevant lines, so memory
 depends on selected events, not on trace size. Current guards: 64 MB per line, 2 GB read per task and 512 child traces; exceeding a guard
 still yields `scan-limit` (unknown usage), never a crash or a guess.
 
 The start boundary is the byte offset after the last complete line plus the SHA-256 of the bytes
 before it (`traceBytes`, `tracePrefix` in the active marker). At finish the adapter re-hashes the
 same bytes; a rewritten or truncated history is `trace-changed`. A trailing partial line is
-outside the boundary. Codex child traces are selected by `session_meta.session_id` on line 1;
-traces of other sessions are skipped without reading. Forked Codex subagents copy the parent
-history without token records, so they are not double counted. Legacy child traces without
-session_meta are still read with the root-turn rule. Reader contract for built-in adapters:
+outside the boundary. Reader contract for built-in adapters:
 `readRoot(marker | null, { probe?: boolean })`, `collect(marker, trace)`, `verified(marker, trace)`,
-`actions(marker, trace)`, `model(marker, trace)`. Legacy array-based exports in `codex.mjs`
-remain for API users. Finish active runs before upgrading.
+`actions(marker, trace)`, `model(marker, trace)`. Finish active runs before upgrading.
 
 ## Telemetry health and evaluation preflight
 

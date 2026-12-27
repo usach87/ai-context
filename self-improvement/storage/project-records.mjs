@@ -3,6 +3,7 @@ import { taskKey } from '../identity.mjs';
 import { feedbackId, feedbackLinks, observationKey } from '../feedback/normalize/index.mjs';
 import { normalizeOutcome, normalizeTask } from '../reporting/report-v2/index.mjs';
 import { instructionsHashVersions } from '../agents/index.mjs';
+import { protectTarget } from '../activation/protect.mjs';
 import { normalizeTracking, trackingFor, eventKey } from '../interventions/index.mjs';
 
 export const maxArtifactBytes = 64 * 1024;
@@ -306,7 +307,7 @@ function retrospective(value) {
   const payload = fields({
     schemaVersion: choice(1), preparationId: hex, snapshotId: hex,
     baseCommit: pattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/), policyHash: hex, recommendationId: hex,
-    reasons: sortedUnique(choice('TASK_VOLUME', 'QA_FAILURES', 'HUMAN_INTERVENTIONS'), 3),
+    reasons: sortedUnique(choice('TASK_VOLUME', 'QA_FAILURES', 'HUMAN_INTERVENTIONS', 'ADOPTION_DUE'), 4),
     runRefs: sortedUnique(runReference, 50), feedbackRefs: sortedUnique(feedbackReference, 600),
     outcome: choice('NO_PROPOSALS', 'PROPOSALS'), summary: safeText(1000), proposalIds: sortedUnique(hex, 20),
   })(value);
@@ -314,6 +315,69 @@ function retrospective(value) {
       (payload.outcome === 'PROPOSALS') !== Boolean(payload.proposalIds.length) ||
       digest(JSON.stringify(payload)) !== value.retrospectiveId) { throw Error('Invalid retrospective identity or outcome'); }
   return { ...payload, retrospectiveId: hex(value.retrospectiveId) };
+}
+export const checkAfterDays = 30;
+const taskCount = value => {
+  if (!Number.isSafeInteger(value) || value < 1 || value > 500) { throw Error('checkAfterTasks must be explicit, 1–500'); }
+  return value;
+};
+const observed = value => {
+  const result = fields({ matched: count, eligible: count })(value);
+  if (!result.eligible || result.matched > result.eligible) { throw Error('Invalid matched/eligible counts; use null for unknown'); }
+  return result;
+};
+function identified(payload, key, supplied) {
+  const id = digest(JSON.stringify(payload));
+  if (supplied !== undefined && supplied !== id) { throw Error('Invalid adoption record identity'); }
+  return { ...payload, [key]: id };
+}
+function adoption(value) {
+  return identified(fields({ schemaVersion: choice(1), proposalId: hex, reviewId: hex,
+    path: choice('pull-request', 'manual-review'), createdAt: timestamp,
+    metric: fields({ description: text, eligible: text, direction: choice('decrease', 'increase') }),
+    baseline: nullable(item => ({ ...observed(item), runRefs: sortedUnique(runReference, 50)(item.runRefs) })),
+    checkAfterTasks: taskCount, checkAfterDays: choice(checkAfterDays) })(value), 'adoptionId', value.adoptionId);
+}
+function adoptionResult(value) {
+  const payload = fields({ schemaVersion: choice(1), adoptionId: hex, snapshotId: hex, createdAt: timestamp,
+    observed: nullable(observed), decision: choice('KEEP', 'REVISE', 'REMOVE', 'EXTEND'),
+    checkAfterTasks: nullable(taskCount), conclusion: text })(value);
+  if ((payload.decision === 'EXTEND') !== (payload.checkAfterTasks !== null)) {
+    throw Error('Only EXTEND requires a new checkAfterTasks');
+  }
+  if (payload.decision === 'KEEP' && !payload.observed) { throw Error('KEEP requires observed tasks; otherwise use EXTEND'); }
+  return identified(payload, 'resultId', value.resultId);
+}
+function validateAdoptionLinks(records, runs, recipes) {
+  const byKind = kind => [...records.values()].filter(entry => entry.kind === kind).map(entry => entry.record);
+  const proposals = new Map(byKind('proposal').map(item => [item.proposalId, item]));
+  const reviews = new Map(byKind('review').map(item => [item.reviewId, item]));
+  const adoptions = new Map(), adopted = new Set(), results = new Map();
+  for (const record of byKind('adoption')) {
+    const proposal = proposals.get(record.proposalId), review = reviews.get(record.reviewId);
+    if (!proposal || !review || review.proposalId !== record.proposalId || review.snapshotId !== proposal.snapshotId ||
+        !review.independent || review.verdict !== 'PASS_FOR_EVALUATION') {
+      throw Error('Adoption requires its proposal and independent PASS_FOR_EVALUATION review');
+    }
+    // Built-in protection only; project configuration is checked when the record is created.
+    if (record.path === 'pull-request') { protectTarget(proposal.targetPath, {}); }
+    if (adopted.has(record.proposalId)) { throw Error('Proposal has more than one adoption'); }
+    if (record.baseline?.runRefs.some(ref => !runs.has(ref))) { throw Error('Adoption baseline references missing report'); }
+    adopted.add(record.proposalId); adoptions.set(record.adoptionId, record);
+  }
+  for (const record of byKind('adoption-result')) {
+    const parent = adoptions.get(record.adoptionId);
+    if (!parent || !recipes.has(record.snapshotId) || Date.parse(record.createdAt) < Date.parse(parent.createdAt)) {
+      throw Error('Adoption result requires an earlier adoption and a published snapshot recipe');
+    }
+    results.set(record.adoptionId, [...results.get(record.adoptionId) ?? [], record]);
+  }
+  for (const items of results.values()) {
+    const final = items.filter(item => item.decision !== 'EXTEND');
+    if (final.length > 1 || (final.length && items.some(item => Date.parse(item.createdAt) > Date.parse(final[0].createdAt)))) {
+      throw Error('Adoption has conflicting or later results after the final one');
+    }
+  }
 }
 function snapshotRecipe(value) {
   const payload = fields({ schemaVersion: choice(1), aiContextVersion: pattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/), snapshotId: hex, sourceCommit: sha,
@@ -408,6 +472,7 @@ export function validateRetrospectiveLinks(records) {
     const group = recipes.get(record.snapshotId) ?? [];
     group.push(new Set([...record.runRefs,...record.feedbackRefs])); recipes.set(record.snapshotId,group);
   }
+  validateAdoptionLinks(records, runs, recipes);
   const portable = new Map();
   for (const { kind, record } of records.values()) {
     if (kind !== 'proposal' || !recipes.has(record.snapshotId)) continue;
@@ -492,6 +557,8 @@ export const kinds = {
   feedback: { dir: 'feedback', prefix: 'event', key: 'id', normalize: feedback },
   proposal: { dir: 'learning/proposals', prefix: 'proposal', key: 'proposalId', normalize: proposal },
   review: { dir: 'learning/reviews', prefix: 'review', key: 'reviewId', normalize: review },
+  adoption: { dir: 'learning/adoptions', prefix: 'adoption', key: 'adoptionId', normalize: adoption },
+  'adoption-result': { dir: 'learning/adoption-results', prefix: 'result', key: 'resultId', normalize: adoptionResult },
   'evaluation-plan': { dir: 'learning/evaluations/plans', prefix: 'plan', key: 'planId', normalize: evaluationPlan },
   evaluation: { dir: 'learning/evaluations/results', prefix: 'evaluation', key: 'evaluationId', normalize: evaluation },
   activation: { dir: 'activation', prefix: 'event', key: 'eventId', normalize: activation },

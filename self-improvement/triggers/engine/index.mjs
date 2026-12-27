@@ -2,6 +2,7 @@ import { triggerPolicy, rules } from '../policy.mjs';
 import { readBase } from '../base.mjs';
 import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../../learning/index.mjs';
 import { saveRecipe } from '../../learning/portable.mjs';
+import { adoptionProgress } from '../../learning/adoption/index.mjs';
 import { createRecord, json } from '../../storage/project-records.mjs';
 import { sharedFeedback, supersededFailures } from '../../feedback/normalize/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../../interventions/index.mjs';
@@ -16,7 +17,8 @@ const failure = report => report.outcome.criteria.some(item =>
 const intervened = report => Number.isSafeInteger(report.outcome.humanInterventions) &&
   report.outcome.humanInterventions > 0;
 
-export function assess(records, policy) {
+// source ({ root, commit }) is needed only by the adoptions rule.
+export function assess(records, policy, source) {
   const reports = new Map(), feedback = sharedFeedback(records), history = [];
   for (const entry of records.values()) {
     if (entry.kind === 'report') { reports.set(runRef(entry.record), entry); }
@@ -80,6 +82,13 @@ export function assess(records, policy) {
     return { type, enabled: rule.enabled, threshold: rule[field], actual: evidence[type].size,
       triggered: rule.enabled && evidence[type].size >= rule[field], evidenceRefs: sorted(refs) };
   });
+  if (policy.adoptions) {
+    const due = policy.adoptions.enabled ? adoptionProgress(source.root, source.commit, records).filter(item => item.due) : [];
+    signals.push({ type: 'ADOPTION_DUE', enabled: policy.adoptions.enabled, threshold: 1, actual: due.length,
+      triggered: due.length > 0, evidenceRefs: sorted(new Set(due.flatMap(item => item.runRefs))),
+      adoptions: due.map(({ adoptionId, proposalId, due: reason, completedTasks, checkAfterTasks, dueAt }) =>
+        ({ adoptionId, proposalId, due: reason, completedTasks, checkAfterTasks, dueAt })) });
+  }
   const reasons = signals.filter(signal => signal.triggered);
   // One stable recommendation for all triggered reasons; unrelated commits do not change its ID.
   const policyHash = hash(policy);
@@ -103,7 +112,7 @@ function inspect(project) {
   const policy = triggerPolicy(project.config);
   if (!policy.enabled || !project.config.modules.selfImprovement) { return { status: 'DISABLED' }; }
   const { commit, records } = readBase(project, policy);
-  return { baseRef: policy.baseRef, baseCommit: commit, ...assess(records, policy), records };
+  return { baseRef: policy.baseRef, baseCommit: commit, ...assess(records, policy, { root: project.root, commit }), records };
 }
 function publicResult(result) {
   const { internal, records, ...value } = result;

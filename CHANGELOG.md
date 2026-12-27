@@ -14,6 +14,12 @@ See [GitHub Releases](https://github.com/usach87/ai-context/releases) for publis
   trusted runners before writing new reports; finish active tasks, experiments and rollbacks with the original version.
 - Projects can declare files of other agents in the `agents` config list; it only adds protection.
 - Files such as CLAUDE.md are now instruction targets instead of documentation.
+- Three paths after independent review: ordinary PR, Evaluation, manual decision. Adoption and adoption-result
+  records with `learning adopt`, `adoption-result` and `adoptions`; `learning status` shows them
+  ([#30](https://github.com/usach87/ai-context/issues/30)).
+- Optional ADOPTION_DUE trigger rule, off by default: check an adopted proposal after its number of tasks or 30 days.
+  Upgrade consumers and trusted runners before writing the first adoption records or enabling the rule.
+- Name specific agents only in the telemetry adapter reference and in factual paths.
 
 ## 0.7.0 — [PR #28](https://github.com/usach87/ai-context/pull/28), [PR #26](https://github.com/usach87/ai-context/pull/26)
 

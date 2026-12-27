@@ -5,6 +5,7 @@ import { triggerPolicy } from '../triggers/policy.mjs';
 import { readBaselineConfig } from '../config.mjs';
 import { hash, buildSnapshot, readSnapshot, normalizeProposal, writeImmutable } from './index.mjs';
 import { sharedFeedback } from '../feedback/normalize/index.mjs';
+import { adoptionStatus } from './adoption/index.mjs';
 import { version } from '../version.mjs';
 import { createRecord, json } from '../storage/project-records.mjs';
 
@@ -35,7 +36,7 @@ function reproduce(project, recipe, head) {
     const config = readBaselineConfig(project.root, recipe.sourceCommit);
     const policy = triggerPolicy(config);
     if (!policy.enabled || config.projectId !== project.config.projectId) { throw Error('Snapshot trigger policy mismatch'); }
-    const result = assess(records, policy);
+    const result = assess(records, policy, { root: project.root, commit: recipe.sourceCommit });
     if (result.status !== 'READY') { throw Error('Snapshot source trigger was not READY'); }
     evidence = selectedEvidence(result);
   }
@@ -85,11 +86,12 @@ export function portableStatus(project, id) {
     .map(({ kind, record }) => ({ kind, id: record.reviewId ?? record.evaluationId ?? record.planId ?? record.eventId,
       baselineCommit: record.baselineCommit ?? record.identity?.baselineCommit, verdict: record.verdict ?? null,
       ...(record.stage ? { stage: record.stage } : {}) }));
+  const adoption = adoptionStatus(project, records, id);
   return { proposalId: id, snapshotId: proposal.snapshotId, head: commit,
     recipeIds: recipes.map(item => item.recipeId),
     recipes: recipes.map(({recipeId,aiContextVersion,sourceCommit,mode,limit}) => ({recipeId,aiContextVersion,sourceCommit,mode,limit})),
-    localProposal, localSnapshot, observations,
-    next: !recipes.length ? 'LEGACY_NO_RECIPE' : 'RESTORE_AND_REVIEW_CURRENT_BASELINE',
+    localProposal, localSnapshot, observations, adoption,
+    next: adoption ? 'TRACK_ADOPTION' : !recipes.length ? 'LEGACY_NO_RECIPE' : 'RESTORE_AND_REVIEW_CURRENT_BASELINE',
     authorizationImported: false };
 }
 export function restoreProposal(project, id, recipeId) {

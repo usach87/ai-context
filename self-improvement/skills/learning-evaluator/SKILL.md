@@ -6,11 +6,12 @@ description: Run the project controlled baseline/candidate evaluation for a revi
 # Evaluation Agent
 
 Root coordinates a manual experiment. Use the existing Task Report v2 runner in actual fresh
-interactive agent sessions with a supported trace adapter and observed model identity. The current
-built-in interactive adapters are Codex and Claude Code (same adapter for both arms); other agents need a compatible adapter before they can execute
+interactive agent sessions with a supported trace adapter and observed model identity. Use the
+same built-in adapter for both arms; supported adapters are listed in
+`node_modules/ai-context/self-improvement/telemetry/README.md`. An agent without one cannot execute
 these trials. Do not synthesize reports, start extra paid API calls or change active rules.
 Read the Learning Review Gate result and the proposal first. Require PASS_FOR_EVALUATION on current
-clean Git HEAD. If review, environment, independent contexts or real task reports are unavailable,
+clean Git HEAD. If the proposal is already adopted (`learning status` shows adoption), stop and report it. If review, environment, independent contexts or real task reports are unavailable,
 report INCONCLUSIVE. Do not treat unit tests of the evaluator itself as evidence for a proposal.
 Before preparing a candidate or freezing trials, run the trusted CLI `telemetry health --mode=auto
 --model=NAME --require-ready` (one command) in the intended interactive runtime; NAME is the actual

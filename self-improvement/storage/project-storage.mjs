@@ -224,6 +224,8 @@ const localArtifacts = [
   ['retrospective', /^learning\/retrospectives\/([a-f0-9]{64})\.json$/, 'retrospectiveId'],
   ['proposal', /^learning\/proposals\/([a-f0-9]{64})\.json$/, 'proposalId'],
   ['review', /^learning\/reviews\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'reviewId'],
+  ['adoption', /^learning\/adoptions\/([a-f0-9]{64})\.json$/, 'adoptionId'],
+  ['adoption-result', /^learning\/adoption-results\/([a-f0-9]{64})\.json$/, 'resultId'],
   ['evaluation-plan', /^learning\/evaluations\/plans\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'planId'],
   ['evaluation', /^learning\/evaluations\/results\/([a-f0-9]{64})-([a-f0-9]{40})\.json$/, 'evaluationId'],
   ['activation', /^learning\/activation\/([a-f0-9]{64})-([a-f0-9]{40})-(decision|cancelled|pr|ready-[0-9]+-[0-9]+|activated|rollback-plan-[a-f0-9]{40}|rollback-decision-[a-f0-9]{40}|rollback-ready-[a-f0-9]{40}-[0-9]+-[0-9]+|rolled-back)\.json$/, 'eventId'],
@@ -243,7 +245,7 @@ export function prepareExport(project, options) {
     const value = JSON.parse(boundedRead(store, options.artifact, 2 * 1024 * 1024));
     const { [idKey]: id, ...payload } = value;
     if (digest(JSON.stringify(payload)) !== id ||
-        (['snapshot', 'proposal', 'monitoring', 'retrospective'].includes(kind) ? id !== match[1] :
+        (['snapshot', 'proposal', 'monitoring', 'retrospective', 'adoption', 'adoption-result'].includes(kind) ? id !== match[1] :
           kind === 'monitoring-plan' ? value.activationId !== match[1] :
           kind === 'activation' ? value.identity?.proposalId !== match[1] ||
             value.identity?.baselineCommit !== match[2] || value.stage !== match[3] :
