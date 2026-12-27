@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { classifyAgentPath, committedInstructionsHash, workingInstructionsHash } from './index.mjs';
 import { validateConfig } from '../config.mjs';
-import { protectTarget } from '../activation/candidate.mjs';
+import { protectTarget, validateCandidate } from '../activation/candidate.mjs';
 import { captureConfiguration } from '../reporting/report-v2/index.mjs';
 
 function repo(t, files) {
@@ -44,13 +44,18 @@ test('registry classifies instructions, roles, skills and settings at every leve
     '.codex/config.toml': ['settings', true], 'packages/app/.codex/config.toml': ['settings', true],
     '.claude/settings.json': ['settings', true], '.claude/hooks/check.sh': ['settings', true],
     '.mcp.json': ['settings', true],
+    // Nested directories of different agents and other letter case.
+    '.agents/x/.codex/config.toml': ['settings', true], '.agents/skills/build/.claude/settings.json': ['skill', true],
+    '.agents/x/.codex/skills/build/SKILL.md': ['skill', true], '.claude/.codex/skills/build/SKILL.md': ['skill', true],
+    'claude.md': ['instruction', false], '.CLAUDE/settings.json': ['settings', true],
+    '.agents/skills/Learning-Agent/SKILL.md': ['skill', true], '.claude': ['instruction', true],
   };
   for (const [path, [type, isProtected]] of Object.entries(expected)) {
     assert.deepEqual(classifyAgentPath(path), { type, protected: isProtected }, path);
     const check = () => protectTarget(path, {});
     if (isProtected) { assert.throws(check, /Protected/, path); } else { assert.doesNotThrow(check, path); }
   }
-  for (const path of ['README.md', 'docs/agents.md', 'src/claude/index.ts', 'skills/build/SKILL.md', 'MY-AGENTS.md', '.agents/notes.md']) {
+  for (const path of ['README.md', 'docs/agent-roles.md', 'src/claude/index.ts', 'skills/build/SKILL.md', 'MY-AGENTS.md', '.agents/notes.md']) {
     assert.equal(classifyAgentPath(path), null, path);
   }
 });
@@ -83,6 +88,30 @@ test('linked instructions, non-ASCII and binary skill files keep report and comm
   symlinkSync('../.agents/skills', join(f.cwd, '.claude/skills'));
   const commit = f.commit();
   assert.equal(workingInstructionsHash(f.cwd), committedInstructionsHash(f.cwd, commit));
+});
+
+test('Git filters, submodules and deleted files do not break equality of a clean checkout', t => {
+  const f = repo(t, { '.gitattributes': '*.sh text eol=crlf\n', 'AGENTS.md': 'Rules\n', '.agents/skills/build/run.sh': 'one\ntwo\n' });
+  f.commit();
+  rmSync(join(f.cwd, '.agents/skills/build/run.sh'));
+  f.git('checkout', '--', '.agents/skills/build/run.sh');
+  assert.match(readFileSync(join(f.cwd, '.agents/skills/build/run.sh'), 'utf8'), /\r\n/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const clean = committedInstructionsHash(f.cwd, f.git('rev-parse', 'HEAD'));
+  assert.equal(workingInstructionsHash(f.cwd), clean);
+  const nested = repo(t, { 'SKILL.md': 'first\n' });
+  nested.commit();
+  f.git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', nested.cwd, '.agents/skills/external');
+  const added = committedInstructionsHash(f.cwd, f.commit());
+  assert.notEqual(added, clean);
+  assert.equal(workingInstructionsHash(f.cwd), added);
+  const inner = join(f.cwd, '.agents/skills/external');
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'Next'], { cwd: inner });
+  const moved = workingInstructionsHash(f.cwd);
+  assert.notEqual(moved, added);
+  assert.equal(committedInstructionsHash(f.cwd, f.commit()), moved);
+  rmSync(join(f.cwd, '.agents/skills/build/run.sh'));
+  assert.notEqual(workingInstructionsHash(f.cwd), moved);
 });
 
 test('version 1 reproduces existing fingerprints; versions differ and unknown ones are refused', t => {
@@ -121,6 +150,29 @@ test('declared agents extend protection and never weaken built-in rules', () => 
     assert.equal(classifyAgentPath(path, weaker).protected, true, path);
   }
   assert.equal(classifyAgentPath('.claude/agents/qa.md', [{ name: 'x', settings: ['.claude/'] }]).type, 'role');
+});
+
+test('the most specific declared path decides; equal paths keep protection', () => {
+  const same = [{ name: 'a', instructions: ['.x/'] }, { name: 'b', settings: ['.x/'] }];
+  assert.deepEqual(classifyAgentPath('.x/rules.md', same), { type: 'instruction', protected: true });
+  const nested = [{ name: 'a', instructions: ['.x/'], settings: ['.x/private/'] }];
+  assert.equal(classifyAgentPath('.x/rules.md', nested).protected, false);
+  assert.equal(classifyAgentPath('.X/private/rules.md', nested).protected, true);
+});
+
+test('rollback stays possible after the target was declared protected', t => {
+  const config = agents => JSON.stringify({ projectId: 'fixture', modules: { selfImprovement: true },
+    storage: { local: { path: '~/x' } }, ...(agents ? { agents } : {}) });
+  const f = repo(t, { 'ai-context.config.json': config(), '.x/rules.md': 'baseline\n' });
+  const original = f.commit();
+  f.write('.x/rules.md', 'improved\n');
+  f.commit();
+  f.write('ai-context.config.json', config([{ name: 'x', settings: ['.x/'] }]));
+  const base = f.commit();
+  f.write('.x/rules.md', 'baseline\n');
+  const head = f.commit();
+  assert.throws(() => validateCandidate(f.cwd, base, head, '.x/rules.md'), /Protected/);
+  assert.equal(validateCandidate(f.cwd, base, head, '.x/rules.md', { restoreFrom: original }).head, head);
 });
 
 test('config refuses malformed agents instead of silently ignoring them', () => {

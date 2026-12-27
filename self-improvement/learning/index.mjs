@@ -7,7 +7,7 @@ import { posix } from 'node:path';
 const { join } = posix;
 import { normalizeFeedback, supersededFailures } from '../feedback/normalize/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
-import { classifyAgentPath } from '../agents/index.mjs';
+import { classifyAgentPath, legacyProtected } from '../agents/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
 export const hash = value => createHash('sha256')
@@ -211,7 +211,7 @@ function validateTarget(path, kind, stored, agents) {
       (/^\.github\//.test(path) && !/^\.github\/workflows\//.test(path))) { throw Error('Protected learning infrastructure target'); }
   const agentPath = classifyAgentPath(path, agents);
   // Existing records stay readable; evaluation and activation still reject protected targets.
-  if (agentPath?.protected && !stored) { throw Error('Protected agent configuration target; use separate manual review'); }
+  if (stored ? legacyProtected(path) : agentPath?.protected) { throw Error('Protected agent configuration target; use separate manual review'); }
   let targetKind;
   if (agentPath && (!stored || kind === agentPath.type)) { targetKind = agentPath.type; }
   // The list of declared agents may have changed since the record was created.

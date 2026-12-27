@@ -130,6 +130,9 @@ loaders from the same source.
 - configuration.instructionsHash covers instructions, roles and all skill files, not settings.
   instructionsHashVersion is 2; records without it use version 1 (AGENTS.md and SKILL.md in .agents
   and .codex). Different versions are never compared as the same instructions.
+- Names are compared case-insensitively, so docs/agents.md also counts as an instruction file.
+- A symbolic link is hashed by its target path and a submodule by its commit; content behind a link is covered
+  only if it is an agent file itself.
 - Ignored files, home-directory configuration and documents referenced by instructions are not covered;
   declare tracked ones with --context-files.
 
@@ -144,6 +147,6 @@ paths match at every directory level:
 }
 ```
 
-Lists: instructions, roles, skills, settings; the first match in this order decides. Declared entries only add
+Lists: instructions, roles, skills, settings. The most specific path decides; for equal paths protection wins. Declared entries only add
 protection and never relax the built-in table. Evaluation and Activation read the list from the baseline commit.
 The list is part of the fingerprint, so changing it separates earlier and later reports.

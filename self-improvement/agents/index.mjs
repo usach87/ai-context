@@ -17,11 +17,13 @@ export const agentRegistry = [
     directory: { name: '.claude', instructions: ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'rules'], roles: ['agents'],
       skills: ['skills', 'commands'], settings: true, closed: false } },
 ];
-const serviceSkill = /^(?:task-reporting|learning-(?:agent|reviewer|evaluator|activator|monitor))(?:\.md)?$/;
-const directories = new Map(agentRegistry.map(entry => [entry.directory.name, entry.directory]));
-const instructionFiles = new Set(agentRegistry.flatMap(entry => entry.instructionFiles));
-const settingsFiles = new Set(agentRegistry.flatMap(entry => entry.settingsFiles));
-
+const serviceSkill = /^(?:task-reporting|learning-(?:agent|reviewer|evaluator|activator|monitor))(?:\.md)?$/i;
+// Names are compared case-insensitively: common file systems open claude.md as CLAUDE.md.
+const lower = value => value.toLowerCase();
+const directories = new Map(agentRegistry.map(({ directory }) => [lower(directory.name), {
+  ...directory, instructions: directory.instructions.map(lower) }]));
+const instructionFiles = new Set(agentRegistry.flatMap(entry => entry.instructionFiles.map(lower)));
+const settingsFiles = new Set(agentRegistry.flatMap(entry => entry.settingsFiles.map(lower)));
 const configName = 'ai-context.config.json';
 const pathTypes = { instructions: 'instruction', roles: 'role', skills: 'skill', settings: 'settings' };
 
@@ -46,51 +48,59 @@ export function validateAgents(agents) {
   }
 }
 
+// Several matches: any protection wins, and a type covered by the fingerprint wins over settings.
+function combine(matches) {
+  const found = matches.filter(Boolean);
+  if (!found.length) { return null; }
+  return { type: (found.find(item => item.type !== 'settings') ?? found[0]).type, protected: found.some(item => item.protected) };
+}
+
 // A declared file or directory matches at every level; the trailing slash is optional.
+// The most specific (longest) declared path decides.
 function classifyDeclared(path, agents) {
-  const full = '/' + path + '/';
+  const full = lower('/' + path + '/');
+  const matches = [];
   for (const [key, type] of Object.entries(pathTypes)) {
     for (const declared of agents.flatMap(entry => entry[key] ?? [])) {
-      const rule = '/' + declared.replace(/\/$/, '') + '/';
+      const rule = lower('/' + declared.replace(/\/$/, '') + '/');
       const index = full.indexOf(rule);
       if (index < 0) { continue; }
       const child = full.slice(index + rule.length).split('/')[0];
-      return { type, protected: ['role', 'settings'].includes(type) || (type === 'skill' && serviceSkill.test(child)) };
+      matches.push({ length: rule.length, type,
+        protected: ['role', 'settings'].includes(type) || (type === 'skill' && serviceSkill.test(child)) });
     }
   }
-  return null;
+  const longest = Math.max(...matches.map(item => item.length));
+  return combine(matches.filter(item => item.length === longest));
 }
 
 // Returns null for ordinary files, otherwise { type, protected }.
 // type: instruction, role, skill or settings; protected paths cannot be a proposal target.
 // Declared agents only add: they never remove built-in protection or fingerprint coverage.
 export function classifyAgentPath(path, agents = []) {
-  const known = classifyBuiltIn(path);
-  const declared = classifyDeclared(path, agents);
-  if (!known || !declared) { return known ?? declared; }
-  return { type: known.type === 'settings' ? declared.type : known.type, protected: known.protected || declared.protected };
+  return combine([...classifyBuiltIn(path), classifyDeclared(path, agents)]);
 }
 
 function classifyBuiltIn(path) {
-  const parts = path.split('/');
+  const parts = lower(path).split('/');
   const name = parts.at(-1);
-  // The outermost agent directory decides, for example for templates stored inside a skill.
-  const index = parts.findIndex(part => directories.has(part));
-  if (index >= 0) {
-    const directory = directories.get(parts[index]);
+  // Every agent directory in the path counts, for example .codex inside .agents or a skill.
+  const matches = parts.map((part, index) => {
+    const directory = directories.get(part);
+    if (!directory) { return null; }
     const [first, second] = parts.slice(index + 1);
+    // The directory itself is tracked only as a symbolic link or submodule.
+    if (first === undefined) { return { type: 'instruction', protected: true }; }
     if (directory.roles.includes(first)) { return { type: 'role', protected: true }; }
     if (directory.skills.includes(first)) {
       return { type: 'skill', protected: directory.closed || serviceSkill.test(second ?? '') };
     }
     if (directory.instructions.includes(first)) { return { type: 'instruction', protected: directory.closed }; }
-    if (directory.settings) {
-      return { type: instructionFiles.has(name) ? 'instruction' : 'settings', protected: true };
-    }
-  }
-  if (instructionFiles.has(name)) { return { type: 'instruction', protected: false }; }
-  if (settingsFiles.has(name)) { return { type: 'settings', protected: true }; }
-  return null;
+    return directory.settings ? { type: 'settings', protected: true } : null;
+  });
+  if (instructionFiles.has(name)) { matches.push({ type: 'instruction', protected: false }); }
+  if (settingsFiles.has(name)) { matches.push({ type: 'settings', protected: true }); }
+  return matches;
 }
 
 // Version 1 (records without instructionsHashVersion): AGENTS.md and SKILL.md of .agents and .codex.
@@ -99,6 +109,9 @@ export const instructionsHashVersion = 2;
 export const instructionsHashVersions = [1, 2];
 const legacyInstruction = path => /(^|\/)AGENTS\.md$/.test(path) ||
   /(^|\/)(?:\.agents|\.codex)\/skills\/.*\/SKILL\.md$/.test(path);
+// Targets refused before this registry existed; stored records with them are still invalid.
+export const legacyProtected = path => /^\.codex\/(?:config|agents)/.test(path) ||
+  /^\.agents\/skills\/(?:learning-(?:agent|reviewer|evaluator|activator|monitor)|task-reporting)\//.test(path);
 const included = (version, agents) => {
   if (version === 1) { return legacyInstruction; }
   if (version === 2) { return path => ['instruction', 'role', 'skill'].includes(classifyAgentPath(path, agents)?.type); }
@@ -107,7 +120,8 @@ const included = (version, agents) => {
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, maxBuffer: 256 * 1024 * 1024,
   stdio: ['pipe', 'pipe', 'ignore'],
-  env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' } });
+  env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '',
+    GIT_OPTIONAL_LOCKS: '0' } });
 
 // The declared list belongs to the fingerprinted state itself.
 function declaredAgents(text) {
@@ -137,38 +151,50 @@ function blobs(cwd, ids) {
     return output.subarray(end + 1, offset - 1);
   });
 }
+const records = output => output.toString('utf8').split('\0').filter(Boolean);
 
+// Version 2 hashes Git object IDs, so line ending and clean filters do not distinguish a clean checkout
+// from its commit. A submodule is represented by its commit, a symbolic link by its target path.
 export function committedInstructionsHash(cwd, commit, version = instructionsHashVersion) {
   if (!/^[a-f0-9]{40}$/.test(commit)) { throw Error('Invalid commit'); }
   const config = version === 1 ? '' : git(cwd, ['ls-tree', '--full-tree', commit, '--', configName]).toString('utf8');
   const agents = declaredAgents(config ? git(cwd, ['show', commit + ':' + configName]).toString('utf8') : null);
   const matches = included(version, agents);
-  // Submodules (160000) have no content in this repository; symbolic links are hashed by their target path.
-  const entries = git(cwd, ['ls-tree', '-r', '-z', '--full-tree', commit]).toString('utf8').split('\0').filter(Boolean)
-    .map(line => {
-      const [meta, path] = [line.slice(0, line.indexOf('\t')), line.slice(line.indexOf('\t') + 1)];
-      const [mode, , id] = meta.split(' ');
-      return { mode, id, path };
-    }).filter(entry => entry.mode !== '160000' && matches(entry.path));
+  const entries = records(git(cwd, ['ls-tree', '-r', '-z', '--full-tree', commit])).map(line => {
+    const tab = line.indexOf('\t');
+    return { id: line.slice(0, tab).split(' ')[2], path: line.slice(tab + 1) };
+  }).filter(entry => matches(entry.path));
+  if (version > 1) { return digest(entries.map(entry => [entry.path, entry.id]), version, agents); }
   const contents = blobs(cwd, entries.map(entry => entry.id));
   return digest(entries.map((entry, index) => [entry.path, sha256(contents[index])]), version, agents);
 }
 
-// Includes uncommitted and untracked files; ignored files stay invisible.
-export function workingInstructionsHash(root, version = instructionsHashVersion) {
+function workingId(root, path) {
+  const full = join(root, path);
+  const stat = lstatSync(full, { throwIfNoEntry: false });
+  if (!stat) { return null; }
+  if (stat.isDirectory()) { return git(full, ['rev-parse', 'HEAD']).toString('utf8').trim(); }
+  const args = stat.isSymbolicLink() ? ['hash-object', '--stdin', '--no-filters'] : ['hash-object', '--', path];
+  return git(root, args, stat.isSymbolicLink() ? readlinkSync(full, { encoding: 'buffer' }) : undefined)
+    .toString('utf8').trim();
+}
+
+// Current version only. Includes uncommitted and untracked files; ignored files stay invisible.
+export function workingInstructionsHash(root) {
   const config = join(root, configName);
-  const agents = declaredAgents(version > 1 && existsSync(config) ? readFileSync(config, 'utf8') : null);
-  const matches = included(version, agents);
-  const paths = [...new Set(git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])
-    .toString('utf8').split('\0'))].filter(path => path && matches(path));
-  const rows = [];
-  for (const path of paths) {
-    const full = join(root, path);
-    const stat = lstatSync(full, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) { continue; }
-    if (stat?.isSymbolicLink()) {
-      rows.push([path, sha256(readlinkSync(full, { encoding: 'buffer' }))]);
-    } else { rows.push([path, existsSync(full) ? sha256(readFileSync(full)) : null]); }
+  const agents = declaredAgents(existsSync(config) ? readFileSync(config, 'utf8') : null);
+  const matches = included(instructionsHashVersion, agents);
+  const ids = new Map();
+  for (const line of records(git(root, ['ls-files', '--stage', '-z']))) {
+    const tab = line.indexOf('\t');
+    const path = line.slice(tab + 1);
+    if (matches(path)) { ids.set(path, line.slice(0, tab).split(' ')[1]); }
   }
-  return digest(rows, version, agents);
+  const changed = [...records(git(root, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--ignore-submodules=dirty', '-z'])),
+    ...records(git(root, ['ls-files', '--others', '--exclude-standard', '-z']))];
+  // An untracked nested repository is listed with a trailing slash and cannot be committed as files.
+  for (const path of new Set(changed)) {
+    if (matches(path) && !path.endsWith('/')) { ids.set(path, workingId(root, path)); }
+  }
+  return digest([...ids], instructionsHashVersion, agents);
 }

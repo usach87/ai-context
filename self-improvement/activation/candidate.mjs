@@ -39,7 +39,8 @@ export function protectTarget(target, config) {
 export function validateCandidate(cwd, baseline, head, target, { restoreFrom } = {}) {
   commit(baseline); commit(head);
   const config = readBaselineConfig(cwd, baseline);
-  protectTarget(target, config);
+  // A rollback restores a target approved under the original list of declared agents.
+  protectTarget(target, restoreFrom ? { ...config, agents: readBaselineConfig(cwd, commit(restoreFrom)).agents } : config);
   const shared = config.storage.project?.enabled === true;
   const code = shared ? parent(cwd, head) : head;
   if (parent(cwd, code) !== baseline) { throw Error('Candidate must be a single direct child of reviewed baseline (plus one evidence commit for shared storage)'); }

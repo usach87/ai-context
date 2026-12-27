@@ -169,6 +169,14 @@ test('agent files get their own kind, protected ones are refused, earlier record
     writeFileSync(join(state, 'learning/proposals', proposalId + '.json'), JSON.stringify({ ...earlier, proposalId }));
     assert.equal(readProposal(state, proposalId).proposal.targetPath, targetPath);
   }
+  for (const [targetPath, kind] of [['.codex/config.toml', 'instruction'], ['.codex/agents/qa.md', 'documentation'],
+    ['.agents/skills/learning-agent/SKILL.md', 'skill']]) {
+    const { proposalId: ignored, ...payload } = save('docs/guide.md', 'documentation').artifact;
+    const forged = { ...payload, targetPath, kind };
+    const proposalId = hash(forged);
+    writeFileSync(join(state, 'learning/proposals', proposalId + '.json'), JSON.stringify({ ...forged, proposalId }));
+    assert.throws(() => readProposal(state, proposalId), /Protected agent/, targetPath);
+  }
 });
 
 test('corrupt archives and feedback fail closed; empty corpus does not invent outcomes', t => {
