@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { ProjectStorage } from '../../storage/project-storage.mjs';
 import { createRecord, json, parseRecord } from '../../storage/project-records.mjs';
-import { fetchPr, githubEvents } from '../github.mjs';
+import { fetchPr, githubEvents, resolveInterruptions } from '../github.mjs';
 import { manualEvent } from '../index.mjs';
 import { positive, shaPattern } from '../validation.mjs';
 import { treeHash, blobSha, hashText } from '../code-evidence.mjs';
@@ -151,6 +151,20 @@ export function recordShared(project, issue, runId, input) {
   if (entry?.kind !== 'report' || entry.record.issue !== issue) { throw Error('No shared report for this run'); }
   return saveBatch(project, [manualEvent(issue, runId, input)]);
 }
+// Shared checks keep only names and results, so a real failure after a rerun would look identical to an
+// earlier false one. Once a head has an interrupted observation, its failures carry their completion time.
+function dateFailure(records, events) {
+  const ci = events.find(event => event.type === 'ci');
+  if (ci?.status !== 'failed') { return; }
+  const { pr, checks } = ci.data;
+  const interrupted = sharedFeedback(records).some(({ type, source, status, data }) => type === 'ci' && source === 'github' &&
+    ['not_started','cancelled'].includes(status) && data.pr.repository === pr.repository &&
+    data.pr.number === pr.number && data.pr.headSha === pr.headSha);
+  if (!interrupted) { return; }
+  ci.observedAt = checks.filter(check => check.result === 'failed')
+    .map(check => check.completedAt ?? check.startedAt).filter(Boolean).sort().at(-1) ?? null;
+  if (!ci.observedAt) { throw Error('Failed check has no completion time; no feedback recorded'); }
+}
 export function collectPr(project, pr, expectedHead, execute = execFileSync) {
   positive(pr, 'PR');
   const repo = repoFor(project);
@@ -184,7 +198,9 @@ export function collectPr(project, pr, expectedHead, execute = execFileSync) {
     item.reason === 'report-blob-mismatch');
   const matched = reports.length;
   const events = matched && !incomplete ?
-    githubEvents(reports[0].issue, reports[0].runId, pr, head, first, repo) : [];
+    githubEvents(reports[0].issue, reports[0].runId, pr, head,
+      resolveInterruptions(first, repo, execute), repo) : [];
+  dateFailure(records, events);
   const review = events.find(event => event.type === 'review');
   if (review) {
     review.data.reviews = review.data.reviews.filter(item => item.commitSha === head);
@@ -217,7 +233,7 @@ export function pending(project, limit = 20) {
     const state = current.filter(event => event.type === 'pr-state').at(-1)?.status ?? null;
     const ci = current.filter(event => event.type === 'ci').at(-1)?.status ?? null;
     const status = !codeEvidence ? 'UNBOUND_LEGACY' : !pr ? 'UNBOUND' :
-      ['closed','merged'].includes(state) && ['passed','failed'].includes(ci) ? 'OBSERVED_TERMINAL' : 'PENDING';
+      ['closed','merged'].includes(state) && ['passed','failed','not_started','cancelled'].includes(ci) ? 'OBSERVED_TERMINAL' : 'PENDING';
     return { issue, runId, recordedAt, pr, head: head ?? null, state, ci, status };
   }).sort((a,b) => b.recordedAt.localeCompare(a.recordedAt) || a.runId.localeCompare(b.runId));
   const unresolved = reports.filter(item => item.status !== 'OBSERVED_TERMINAL');

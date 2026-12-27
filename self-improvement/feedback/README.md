@@ -62,6 +62,30 @@ npx --no-install ai-context feedback record-shared --task-id=ID --run-id=RUN_ID 
 ```
 Same sanitized manual event fields as feedback record. Preview/export the returned batch.
 
+## Checks that did not run
+
+For every failed GitHub Actions check, collection reads the exact job and its run attempt. Two results
+are neither a failure nor a pass:
+
+- not_started: GitHub reports the job as failed, but it has no runner and no steps, for example because
+  of billing, a spending limit or a configuration that GitHub refused to schedule;
+- cancelled: the check was cancelled, or its job belongs to a cancelled run and started only after another job
+  had been cancelled, like a final gate. A job that really failed before that stays failed.
+  Whatever GitHub itself reports as cancelled is recorded so, whatever the reason for the cancellation.
+
+The CI status is failed if any check really failed, including external checks; otherwise pending, not_started
+or cancelled, in this order. Neither value counts in QA_FAILURES, observedCiFailures or Monitoring, and neither
+proves that the code was checked. If the job or run cannot be read, collection stops with an error and records
+nothing.
+
+Earlier releases recorded such checks as failures. Those records stay unchanged. Run feedback collect --pr=N for
+the PR, then preview and export: the new observation stops the old failure from counting only when its checks had
+completed before the old record was made and every check that record calls failed was interrupted. A failure observed
+later, for example after a rerun, carries its completion time and counts. Without a new observation the old
+failure keeps counting; local-journal Monitoring also ignores a correction recorded after its feedback horizon. Exact CI attempts and replaced PR heads are not corrected.
+Export a correction before collecting the same PR again; an unexported one is not taken into account.
+Upgrade all readers and trusted runners first: releases up to 0.6.0 reject records with these values.
+
 ## Optional task-start sync
 
 Opt in with `"feedback": {"autoSync": true}` in ai-context.config.json. With GitHub policy and

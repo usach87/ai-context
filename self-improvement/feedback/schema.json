@@ -294,7 +294,9 @@
                 "passed",
                 "failed",
                 "pending",
-                "unknown"
+                "unknown",
+                "not_started",
+                "cancelled"
               ]
             },
             "data": {
@@ -402,7 +404,9 @@
                           "failed",
                           "pending",
                           "skipped",
-                          "unknown"
+                          "unknown",
+                          "not_started",
+                          "cancelled"
                         ]
                       }
                     }
@@ -646,7 +650,9 @@
                 "passed",
                 "failed",
                 "pending",
-                "unknown"
+                "unknown",
+                "not_started",
+                "cancelled"
               ]
             },
             "data": {
@@ -745,7 +751,9 @@
                           "failed",
                           "pending",
                           "skipped",
-                          "unknown"
+                          "unknown",
+                          "not_started",
+                          "cancelled"
                         ]
                       }
                     }

@@ -3,7 +3,7 @@ import { readBase } from '../base.mjs';
 import { hash, prepare, buildSnapshot, readSnapshot, readProposal, writeImmutable } from '../../learning/index.mjs';
 import { saveRecipe } from '../../learning/portable.mjs';
 import { createRecord, json } from '../../storage/project-records.mjs';
-import { sharedFeedback } from '../../feedback/normalize/index.mjs';
+import { sharedFeedback, supersededFailures } from '../../feedback/normalize/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../../interventions/index.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
@@ -66,9 +66,11 @@ export function assess(records, policy) {
     if (report.outcome.interventionTracking) { addTracked(report.issue, report.outcome.interventionTracking.events, ref); }
     else if (intervened(report)) { add('HUMAN_INTERVENTIONS', report.issue, ref); }
   }
+  const superseded = supersededFailures(feedback);
   for (const event of freshFeedback) {
     if (event.type === 'intervention') { addTracked(event.issue, event.data.events, 'feedback:' + event.id); }
-    if (event.type === 'ci' && event.source === 'github' && event.status === 'failed') {
+    if (event.type === 'ci' && event.source === 'github' && event.status === 'failed' &&
+        !superseded.has(event.id)) {
       add('QA_FAILURES', event.issue, 'feedback:' + event.id);
     }
   }

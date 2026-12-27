@@ -128,7 +128,9 @@ RECOVERED_NOT_IMPORTED — данные восстановлены по GitHub A
 или Collector упал. Метаданные artifact лишь подсказка; canonical content формируется заново
 из CI run, jobs и отчёта, а не из недоверенного архива. IMPORTED — связи наблюдения уже покрыты слитыми записями v1/v2.
 WAITING_FOR_PARENT — хотя бы один связанный отчёт ещё не слит; используйте обычный same-PR протокол.
-UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS, PENDING_CI — не успешная проверка.
+NOT_STARTED — обязательные jobs упали, и у всех упавших jobs попытки нет ни runner, ни шагов: запись
+не создаётся, попытка остаётся пробелом.
+UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS, NOT_STARTED, PENDING_CI — не успешная проверка.
 Сводка показывает также отчёты без точного CI attempt, даже при наличии legacy feedback.
 
 В начале задачи root читает последний доверенный reconciliation result и неперенесённые

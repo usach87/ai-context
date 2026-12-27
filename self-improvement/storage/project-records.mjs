@@ -147,7 +147,7 @@ const feedbackTypes = {
   'user-feedback': ['accepted', 'rejected', 'needs-changes'], 'review-finding': ['reported', 'resolved', 'rejected'],
   regression: ['reported', 'confirmed', 'resolved'], correction: ['required', 'completed'],
   intervention: ['complete', 'partial'],
-  'pr-state': ['open', 'closed', 'merged'], ci: ['passed', 'failed', 'pending', 'unknown'],
+  'pr-state': ['open', 'closed', 'merged'], ci: ['passed', 'failed', 'pending', 'unknown', 'not_started', 'cancelled'],
   review: ['approved', 'changes_requested', 'review_required', 'unknown'],
 };
 function feedbackV2(value) {
@@ -185,7 +185,8 @@ function feedback(value) {
       return { ...base, repository: pattern(/^[\w.-]+\/[\w.-]+$/)(input.repository),
         codeTreeHash: hex(input.codeTreeHash), reportChecksum: hex(input.reportChecksum) };
     },
-    ...(type === 'ci' ? { checks: list(fields({ name: short, result: choice('passed', 'failed', 'pending', 'skipped', 'unknown') })) } : {}),
+    ...(type === 'ci' ? { checks: list(fields({ name: short,
+      result: choice('passed', 'failed', 'pending', 'skipped', 'unknown', 'not_started', 'cancelled') })) } : {}),
     ...(type === 'review' ? { reviews: list(fields({ state: choice('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'),
       commitSha: nullable(sha) })) } : {}),
   })(value.data) : type === 'intervention' ? normalizeTracking(value.data) :

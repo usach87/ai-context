@@ -73,7 +73,7 @@ jobs:
           node "$RUNNER_TEMP/ai-context-automation/node_modules/ai-context/bin/ai-context.mjs" remote feedback > "$RUNNER_TEMP/ai-context-feedback.json"
           printf 'AI_CONTEXT_FEEDBACK '
           cat "$RUNNER_TEMP/ai-context-feedback.json"
-          node -e 'const fs=require("node:fs"), r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/ai-context-feedback.json")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"CI feedback: "+r.status+"\n"); if(r.status==="COLLECTED") fs.appendFileSync(process.env.GITHUB_OUTPUT,"artifact=ai-context-feedback-"+r.runId+"-"+r.attempt+"\n"); else if(r.status==="UNVERIFIED_REQUIRED_JOBS") throw Error("Required CI job results not verified");'
+          node -e 'const fs=require("node:fs"), r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/ai-context-feedback.json")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"CI feedback: "+r.status+"\n"); if(r.status==="COLLECTED") fs.appendFileSync(process.env.GITHUB_OUTPUT,"artifact=ai-context-feedback-"+r.runId+"-"+r.attempt+"\n"); else if(["UNVERIFIED_REQUIRED_JOBS","NOT_STARTED"].includes(r.status)) throw Error("Required CI job results not verified");'
       - name: Publish canonical feedback envelope
         if: steps.collect.outputs.artifact != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
