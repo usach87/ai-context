@@ -403,3 +403,22 @@ test('better verified outcomes remain an improvement despite higher or missing t
   assert.equal(result.comparisons.tokens.status, 'DEGRADED');
   assert.equal(result.status, 'IMPROVED');
 });
+
+test('checks that did not run are unknown, and an exact re-observation replaces an old false failure', t => {
+  const f = activated(t);
+  let r;
+  for (let n = 0; n < 5; n++) { addReport(f, 'baseline', n); r = addReport(f, 'post', n); }
+  const at = Date.parse(r.recordedAt) + day;
+  const ci = (status, observedAt, recordedAt) => {
+    const event = { schemaVersion: 1, issue: r.issue, runId: r.runId, type: 'ci', source: 'github', status, observedAt,
+      data: { pr: { number: 7, headSha: 'a'.repeat(40) }, checks: [{ name: 'test', result: status }] } };
+    return { ...event, id: hash(event), recordedAt };
+  };
+  const old = ci('failed', null, iso(at)), exact = ci('not_started', iso(at - 1000), iso(at + 1000));
+  const observe = events => {
+    writeFileSync(join(f.state, 'feedback.jsonl'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    return measure(f).post.metrics.ciFailure;
+  };
+  assert.deepEqual(observe([old]), { known: 1, unknown: 4, mean: 1 });
+  assert.deepEqual(observe([old, exact]), { known: 0, unknown: 5, mean: null });
+});

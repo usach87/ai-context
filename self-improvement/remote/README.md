@@ -103,7 +103,9 @@ even if the artifact expired or the collector failed. Artifact metadata is only 
 hint: canonical content is reconstructed from the authoritative run, jobs and report, not
 downloaded from untrusted artifacts. IMPORTED means the observation's per-run evidence links are already covered by committed v1/v2 records.
 WAITING_FOR_PARENT means at least one linked report is not yet merged; use the normal same-PR collection protocol.
-UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS and PENDING_CI are not green results.
+NOT_STARTED means required jobs failed, and every failed job of the attempt had no runner and no steps: nothing is recorded
+and the attempt stays a gap.
+UNAVAILABLE, NO_BOUND_REPORT, UNVERIFIED_REQUIRED_JOBS, NOT_STARTED and PENDING_CI are not green results.
 The summary also lists reports without any exact CI attempt, even if they have legacy feedback.
 
 At task start, root checks the latest trusted reconciliation result and previous unimported

@@ -5,7 +5,7 @@ import { cliTaskKey } from '../identity.mjs';
 import { normalizeTracking, trackingFor } from '../interventions/index.mjs';
 
 import { positive, bounded, timestamp, object, identity, shaPattern } from './validation.mjs';
-import { fetchPr, githubEvents } from './github.mjs';
+import { fetchPr, githubEvents, resolveInterruptions } from './github.mjs';
 export { fetchPr, githubEvents };
 
 const manualStatuses = {
@@ -158,7 +158,7 @@ export async function runCli(project) {
         const head = option('head-sha');
         if (!shaPattern.test(head ?? '')) { throw Error('Expected full PR head SHA is required'); }
         const repo = config.github?.repository;
-        payloads = githubEvents(issue, runId, pr, head, fetchPr(pr, repo), repo);
+        payloads = githubEvents(issue, runId, pr, head, resolveInterruptions(fetchPr(pr, repo), repo), repo);
       } else {
         throw Error('Use record|sync|list --issue=N --run-id=ID');
       }

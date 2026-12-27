@@ -40,7 +40,8 @@ Use the normal project workflow to update the base and review policy changes.
   inflate the count. Execution completion is not proof of verification success.
 - QA_FAILURES: distinct tasks with a newly uncovered failed criterion explicitly
   sourced from test/CI, or newly uncovered GitHub CI failure feedback. A later
-  passing result does not erase the observed failure. Agent-only claims of failed
+  passing result does not erase the observed failure. Checks that did not start or were
+  cancelled do not count; see [Feedback](../feedback/README.md#checks-that-did-not-run). Agent-only claims of failed
   checks are not interpreted as QA failures.
 - HUMAN_INTERVENTIONS: distinct tasks with a newly uncovered run reporting a
   positive humanInterventions count. Unknown/null is not zero or positive.

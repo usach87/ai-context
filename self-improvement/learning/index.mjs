@@ -5,7 +5,7 @@ import { asStorage } from '../storage/index.mjs';
 import { archivePattern, parseTaskKey } from '../identity.mjs';
 import { posix } from 'node:path';
 const { join } = posix;
-import { normalizeFeedback } from '../feedback/normalize/index.mjs';
+import { normalizeFeedback, supersededFailures } from '../feedback/normalize/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
 import { trackingFor, interventionCount, eventKey } from '../interventions/index.mjs';
 
@@ -127,6 +127,7 @@ export function buildSnapshot(state, limit = 20, shared = null) {
     items.push(event);
     runEvents.set(ref, items);
   }
+  const superseded = supersededFailures(feedback);
   const runs = [];
   let runBytes = 0;
   for (const { report, digest, provenance } of reports.slice(0, limit)) {
@@ -159,7 +160,7 @@ export function buildSnapshot(state, limit = 20, shared = null) {
         (run.interventionTracking?.events ?? []).map(event => eventKey(run.issue, event.eventId)))).size } : {}),
       unresolvedFindings: numericStats(runs, 'unresolvedFindings'),
       observedCiFailures: runs.filter(run => (runEvents.get(run.ref) ?? [])
-        .some(event => event.type === 'ci' && event.status === 'failed')).length,
+        .some(event => event.type === 'ci' && event.status === 'failed' && !superseded.has(event.id))).length,
       observedUserAcceptance: runs.filter(run => (runEvents.get(run.ref) ?? [])
         .some(event => event.type === 'user-feedback' && event.source === 'user' &&
           event.status === 'accepted')).length,

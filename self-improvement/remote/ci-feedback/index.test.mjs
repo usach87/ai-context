@@ -240,3 +240,25 @@ test('legacy exact attempt suppresses equivalent v2 reconstruction without rewri
   assert.equal(result.observations[0].status,'IMPORTED');
   assert.equal(result.coverage.missingArtifacts,1);
 });
+
+test('an attempt whose failed jobs never started is a gap, not a QA failure or a green gate',()=>{
+  const unstarted={steps:[],runner_id:0,runner_name:''}, started={steps:[{name:'Run'}],runner_id:9,runner_name:'hosted'};
+  const f=fixture();
+  for(const job of f.jobs)Object.assign(job,job.conclusion==='failure'?unstarted:started);
+  const result=f.collect();
+  assert.equal(result.status,'NOT_STARTED');assert.equal(result.artifacts.length,0);
+  const list=f.responses.get('actions/runs/10/attempts/1/jobs?per_page=100&page=1');
+  f.jobs.push({...f.jobs[0],name:'optional',conclusion:'failure',...started});list.total_count=4;
+  assert.equal(f.collect().ciStatus,'failed','a real failure of another job is not hidden');
+  f.jobs.pop();list.total_count=3;
+  Object.assign(f.jobs.at(-1),started);
+  const mixed=f.collect();
+  assert.equal(mixed.ciStatus,'failed');
+  assert.deepEqual(mixed.artifacts,fixture().collect().artifacts,'the record of an attempt must not change');
+  const {failed,reconcile}=reconciliationFixture({captured:false});
+  for(const job of failed.jobs)if(job.conclusion==='failure')Object.assign(job,unstarted);
+  const reconciled=reconcile();
+  assert.equal(reconciled.observations[0].status,'NOT_STARTED');
+  assert.equal(reconciled.gaps[0].reason,'NOT_STARTED');
+  assert.equal(reconciled.coverage.missingArtifacts,1);
+});

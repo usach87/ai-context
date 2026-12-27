@@ -64,3 +64,35 @@ export function observationKey(record) {
   return JSON.stringify([pr.repository, pr.number, pr.headSha, record.type,
     record.status, record.observedAt, observation]);
 }
+
+// Older collectors recorded an unstarted or cancelled check as a failure, and records are immutable.
+// A later observation of the same run and head corrects such an undated aggregate only when it proves that
+// the earlier one saw the same check runs: they had already completed when it was recorded, and every
+// check it called failed is now known as interrupted. Exact CI attempts are never corrected, nor is
+// a failure observed after the correction: a rerun can really fail.
+export function supersededFailures(events) {
+  // Local journals may hold incomplete legacy events; without a bound head nothing can be compared.
+  const aggregate = events.filter(event => event.type === 'ci' && event.source === 'github' &&
+    event.data?.pr?.headSha && !event.data.ciRun);
+  const head = ({ issue, runId, data: { pr } }) => JSON.stringify([issue, runId, pr.repository, pr.number, pr.headSha]);
+  const count = (event, results) => {
+    const names = new Map();
+    for (const { name, result } of event.data.checks ?? []) {
+      if (results.includes(result)) { names.set(name, (names.get(name) ?? 0) + 1); }
+    }
+    return names;
+  };
+  const corrections = new Map();
+  for (const event of aggregate) {
+    if (!['not_started', 'cancelled'].includes(event.status) || !event.observedAt) { continue; }
+    const items = corrections.get(head(event)) ?? [];
+    items.push({ observedAt: Date.parse(event.observedAt), recordedAt: Date.parse(event.recordedAt),
+      names: count(event, ['not_started', 'cancelled']) });
+    corrections.set(head(event), items);
+  }
+  return new Set(aggregate.filter(event => event.status === 'failed' && !event.observedAt &&
+    (corrections.get(head(event)) ?? []).some(({ observedAt, recordedAt, names }) =>
+      Date.parse(event.recordedAt) >= observedAt && Date.parse(event.recordedAt) < recordedAt &&
+      [...count(event, ['failed'])].every(([name, failed]) => failed <= (names.get(name) ?? 0))))
+    .map(event => event.id));
+}

@@ -7,6 +7,10 @@ See [GitHub Releases](https://github.com/usach87/ai-context/releases) for publis
 
 ## Unreleased
 
+- Distinguish CI checks that did not start or were cancelled from failures in Feedback, triggers, Learning and
+  Monitoring; an exact re-observation stops an earlier false failure from counting without changing its record.
+  Upgrade consumers and trusted runners before writing the new values, and update the copied
+  ai-context-automation.yml: its collector job now also fails on NOT_STARTED.
 - Reorganize English and Russian documentation by current capability rather than release sequence.
 - Centralize historical changes here; document the documentation lifecycle in AGENTS.md.
 - Correct stale installation, telemetry and Feedback guidance; include this changelog in package contents.

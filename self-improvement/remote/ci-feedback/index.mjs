@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { feedbackId, groupFeedback, reportBinding } from '../../feedback/normalize/index.mjs';
+import { notStarted } from '../../feedback/github.mjs';
 import { blobSha, treeHash } from '../../feedback/code-evidence.mjs';
 import { createRecord, maxArtifactBytes, parseRecord, validateRetrospectiveLinks } from '../../storage/project-records.mjs';
 
@@ -93,7 +94,9 @@ function normalizedJobs(jobs, run, required) {
       ['skipped','neutral'].includes(job.conclusion)?'skipped':'unknown';
     return [{name,result,completedAt:date(job.completed_at)}];
   });
-  const status = failures.has(run.conclusion) && selected.some(job=>job.result==='failed')?'failed':
+  const failed = selected.filter(job=>job.result==='failed');
+  // The record of an attempt keeps GitHub's job results, so replaying an earlier attempt stays byte-identical.
+  const status = failures.has(run.conclusion) && failed.length?(jobs.some(job=>failures.has(job.conclusion) && !notStarted(job))?'failed':'not_started'):
     run.conclusion==='success' && selected.length===required.length && selected.every(job=>job.result==='passed')?'passed':'unknown';
   return {status,observedAt:selected.map(job=>job.completedAt).sort().at(-1),
     checks:selected.map(({name,result})=>({name,result})).sort((a,b)=>a.name.localeCompare(b.name))};
@@ -132,6 +135,8 @@ export function collectCiAttempt({config}, repository, runId, attempt, api = git
   if (!entries.length) return {...result,pr,status:'NO_BOUND_REPORT'};
   const {status,observedAt,checks} = normalizedJobs(listPages(api,endpoint+'/jobs','jobs'),run,config.github.requiredJobs);
   if (status==='unknown') return {...result,pr,status:'UNVERIFIED_REQUIRED_JOBS'};
+  // No code was checked. This is neither a QA failure nor a verified gate.
+  if (status==='not_started') return {...result,pr,status:'NOT_STARTED'};
   const payload = groupFeedback({type:'ci',status,observedAt,
     data:{pr:{number:pr,headSha:run.head_sha,repository},checks,ciRun:{id:runId,attempt,workflow:run.path}}},
     entries.map(reportBinding));

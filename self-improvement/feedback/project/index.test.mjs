@@ -78,6 +78,9 @@ function fixture(t) {
     else if (args.at(-1).endsWith('/git/commits/' + remote.head)) { data = { sha: remote.head, tree: { sha: remote.treeSha } }; }
     else if (args.at(-1).endsWith('/git/trees/' + remote.treeSha + '?recursive=1')) {
       data = { sha: remote.treeSha, truncated: remote.truncated, tree: remote.tree };
+    } else if (args.at(-1).endsWith('/actions/jobs/1') && remote.job) {
+      data = { id: 1, run_id: 5, run_attempt: 1, conclusion: 'failure', ...remote.job };
+    } else if (args.at(-1).endsWith('/actions/runs/5/attempts/1') && remote.run) { data = remote.run;
     } else { throw Error('Unexpected read-only request'); }
     return JSON.stringify(data);
   };
@@ -310,4 +313,41 @@ test('grouped export preserves per-run coverage and replay writes no new files',
   assert.equal(result.signals.find(x=>x.type==='QA_FAILURES').actual,4);
   assert.equal(after.signals.find(x=>x.type==='QA_FAILURES').actual,3);
   assert.equal(after.coverage.unreviewedFeedback,11);
+});
+
+test('a merged false failure stays in history but stops counting after an exact re-observation', t => {
+  const f = fixture(t);
+  Object.assign(f.remote.snapshot, { state: 'MERGED', mergedAt: '2026-01-01T00:00:00Z' });
+  Object.assign(f.remote.snapshot.statusCheckRollup[0], { completedAt: '2026-01-01T00:00:00Z' });
+  const old = collect(f);
+  exportBatch(f.project, old.batchId);
+  commit(f.root, 'Older collector recorded a failure');
+  merge(f);
+  assert.equal(check(f.project).status, 'READY');
+  assert.equal(buildSnapshot(f.project.store, 20, committedEvidence(f.storage.read().records)).metrics.observedCiFailures, 1);
+  f.remote.snapshot.statusCheckRollup[0].detailsUrl = `https://github.com/${repo}/actions/runs/5/job/1`;
+  assert.throws(() => collect(f), /job lookup failed/);
+  f.remote.job = { steps: [], runner_id: 0, runner_name: '' };
+  const next = collect(f);
+  assert.deepEqual(next.artifacts.map(item => [item.record.type, item.record.status]), [['ci', 'not_started']]);
+  exportBatch(f.project, next.batchId);
+  assert.equal(collect(f).count, 0);
+  assert.equal(pending(f.project).pending, 0);
+  assert.equal(f.storage.validate().counts.feedback, 4);
+  commit(f.root, 'Exact observation');
+  const result = check(f.project);
+  assert.equal(result.status, 'NOT_READY');
+  assert.equal(result.signals.find(signal => signal.type === 'QA_FAILURES').actual, 0);
+  assert.equal(buildSnapshot(f.project.store, 20, committedEvidence(f.storage.read().records)).metrics.observedCiFailures, 0);
+  // The same head is rerun and really fails: a new fact which must count, once.
+  f.remote.job = { steps: [{ name: 'Test' }], runner_id: 9, runner_name: 'hosted', started_at: '2026-01-02T00:00:00Z' };
+  f.remote.run = { id: 5, run_attempt: 1, conclusion: 'failure' };
+  f.remote.snapshot.statusCheckRollup[0].completedAt = '2026-01-02T00:05:00Z';
+  const real = collect(f);
+  assert.deepEqual(real.artifacts.map(item => [item.record.status, item.record.observedAt]),
+    [['failed', '2026-01-02T00:05:00.000Z']]);
+  exportBatch(f.project, real.batchId);
+  assert.equal(collect(f).count, 0);
+  commit(f.root, 'Real failure');
+  assert.equal(check(f.project).signals.find(signal => signal.type === 'QA_FAILURES').actual, 1);
 });

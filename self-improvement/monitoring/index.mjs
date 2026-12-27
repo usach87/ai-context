@@ -8,6 +8,7 @@ const { join } = posix;
 import { history } from '../activation/index.mjs';
 import { hash, writeImmutable } from '../learning/index.mjs';
 import { readFeedback } from '../feedback/index.mjs';
+import { supersededFailures } from '../feedback/normalize/index.mjs';
 import { normalizeTask, normalizeOutcome } from '../reporting/report-v2/index.mjs';
 import { sumUsage } from '../reporting/index.mjs';
 import { readBaselineConfig } from '../config.mjs';
@@ -239,7 +240,8 @@ function metricRow(report, events, tokens, shared = false) {
     outcome.verificationStatus === 'passed' && report.status === 'completed' ? 1 :
       outcome.verificationStatus === 'failed' ? 0 : null;
   const ci = events.filter(event => event.type === 'ci' && event.source === 'github');
-  const ciFailure = ci.some(event => event.status === 'failed') ? 1 :
+  const superseded = supersededFailures(ci);
+  const ciFailure = ci.some(event => event.status === 'failed' && !superseded.has(event.id)) ? 1 :
     ci.some(event => event.status === 'passed') ? 0 : null;
   return { success, tokens,
     revisions: outcome.revisionCount, interventions: outcome.humanInterventions,
