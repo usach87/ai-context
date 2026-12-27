@@ -114,6 +114,36 @@ test('Git filters, submodules and deleted files do not break equality of a clean
   assert.notEqual(workingInstructionsHash(f.cwd), moved);
 });
 
+test('edits hidden from Git status still change the fingerprint; sparse files keep it', t => {
+  const f = repo(t, { 'AGENTS.md': 'Rules\n', 'CLAUDE.md': 'Rules\n', 'README.md': 'Text\n' });
+  const clean = committedInstructionsHash(f.cwd, f.commit());
+  for (const flag of ['skip-worktree', 'assume-unchanged']) {
+    f.git('update-index', '--' + flag, 'AGENTS.md');
+    assert.equal(workingInstructionsHash(f.cwd), clean, flag);
+    f.write('AGENTS.md', 'Private rules\n');
+    assert.equal(f.git('status', '--porcelain'), '');
+    assert.notEqual(workingInstructionsHash(f.cwd), clean, flag);
+    f.write('AGENTS.md', 'Rules\n');
+    f.git('update-index', '--no-' + flag, 'AGENTS.md');
+  }
+  f.git('update-index', '--skip-worktree', 'CLAUDE.md');
+  rmSync(join(f.cwd, 'CLAUDE.md'));
+  assert.equal(workingInstructionsHash(f.cwd), clean);
+});
+
+test('directory in place of a tracked link does not depend on unrelated commits', t => {
+  const f = repo(t, { 'AGENTS.md': 'Rules\n', 'tools/a.md': 'Text\n' });
+  mkdirSync(join(f.cwd, '.claude'));
+  symlinkSync('../tools', join(f.cwd, '.claude/skills'));
+  const clean = committedInstructionsHash(f.cwd, f.commit());
+  rmSync(join(f.cwd, '.claude/skills'));
+  mkdirSync(join(f.cwd, '.claude/skills'));
+  const replaced = workingInstructionsHash(f.cwd);
+  assert.notEqual(replaced, clean);
+  f.git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'Unrelated');
+  assert.equal(workingInstructionsHash(f.cwd), replaced);
+});
+
 test('version 1 reproduces existing fingerprints; versions differ and unknown ones are refused', t => {
   const f = repo(t, { 'AGENTS.md': 'Rules\n', '.agents/skills/build/SKILL.md': 'Skill\n' });
   const first = f.commit();
@@ -158,6 +188,8 @@ test('the most specific declared path decides; equal paths keep protection', () 
   const nested = [{ name: 'a', instructions: ['.x/'], settings: ['.x/private/'] }];
   assert.equal(classifyAgentPath('.x/rules.md', nested).protected, false);
   assert.equal(classifyAgentPath('.X/private/rules.md', nested).protected, true);
+  const longName = [{ name: 'a', instructions: ['EXAMPLE-RULES.md'], settings: ['.x/hooks/'] }];
+  assert.equal(classifyAgentPath('.x/hooks/EXAMPLE-RULES.md', longName).protected, true);
 });
 
 test('rollback stays possible after the target was declared protected', t => {

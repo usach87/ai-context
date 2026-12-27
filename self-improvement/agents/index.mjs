@@ -56,7 +56,7 @@ function combine(matches) {
 }
 
 // A declared file or directory matches at every level; the trailing slash is optional.
-// The most specific (longest) declared path decides.
+// The declared path with the most segments decides.
 function classifyDeclared(path, agents) {
   const full = lower('/' + path + '/');
   const matches = [];
@@ -66,12 +66,12 @@ function classifyDeclared(path, agents) {
       const index = full.indexOf(rule);
       if (index < 0) { continue; }
       const child = full.slice(index + rule.length).split('/')[0];
-      matches.push({ length: rule.length, type,
+      matches.push({ depth: rule.split('/').length, type,
         protected: ['role', 'settings'].includes(type) || (type === 'skill' && serviceSkill.test(child)) });
     }
   }
-  const longest = Math.max(...matches.map(item => item.length));
-  return combine(matches.filter(item => item.length === longest));
+  const deepest = Math.max(...matches.map(item => item.depth));
+  return combine(matches.filter(item => item.depth === deepest));
 }
 
 // Returns null for ordinary files, otherwise { type, protected }.
@@ -173,7 +173,11 @@ function workingId(root, path) {
   const full = join(root, path);
   const stat = lstatSync(full, { throwIfNoEntry: false });
   if (!stat) { return null; }
-  if (stat.isDirectory()) { return git(full, ['rev-parse', 'HEAD']).toString('utf8').trim(); }
+  if (stat.isDirectory()) {
+    // Only a submodule root has its own commit; another directory replaced the tracked entry.
+    const [prefix, head] = git(full, ['rev-parse', '--show-prefix', 'HEAD']).toString('utf8').split('\n');
+    return prefix ? null : head;
+  }
   const args = stat.isSymbolicLink() ? ['hash-object', '--stdin', '--no-filters'] : ['hash-object', '--', path];
   return git(root, args, stat.isSymbolicLink() ? readlinkSync(full, { encoding: 'buffer' }) : undefined)
     .toString('utf8').trim();
@@ -192,6 +196,12 @@ export function workingInstructionsHash(root) {
   }
   const changed = [...records(git(root, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--ignore-submodules=dirty', '-z'])),
     ...records(git(root, ['ls-files', '--others', '--exclude-standard', '-z']))];
+  // git diff skips entries marked skip-worktree (S) or assume-unchanged (lower case); read those present on disk.
+  for (const line of records(git(root, ['ls-files', '-v', '-z']))) {
+    const path = line.slice(2);
+    if (/^[Sa-z]/.test(line) && matches(path) &&
+        lstatSync(join(root, path), { throwIfNoEntry: false })?.isDirectory() === false) { changed.push(path); }
+  }
   // An untracked nested repository is listed with a trailing slash and cannot be committed as files.
   for (const path of new Set(changed)) {
     if (matches(path) && !path.endsWith('/')) { ids.set(path, workingId(root, path)); }

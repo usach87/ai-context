@@ -147,6 +147,6 @@ paths match at every directory level:
 }
 ```
 
-Lists: instructions, roles, skills, settings. The most specific path decides; for equal paths protection wins. Declared entries only add
+Lists: instructions, roles, skills, settings. The path with the most segments decides; for an equal number protection wins. Declared entries only add
 protection and never relax the built-in table. Evaluation and Activation read the list from the baseline commit.
 The list is part of the fingerprint, so changing it separates earlier and later reports.
