@@ -70,7 +70,7 @@ permissions or install/execute PR code.
   for explicit confirmation, then use the existing learning-agent skill,
   trigger check/prepare/record and reviewed export. A stale recommendation must
   be checked again; only merged retrospectives consume analyzed evidence.
-  Independent Review, Evaluation, Human Approval and CI remain mandatory.
+  Independent Review, the gates of the [chosen path](../README.md#path-after-review) and CI remain mandatory.
 
 The workflow is optional and provider-neutral at the coding/learning-agent
 boundary. No automatic push, merge, model calls, policy changes or evidence-only

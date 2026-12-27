@@ -51,7 +51,7 @@ Use the normal project workflow to update the base and review policy changes.
   unless `adoptions.enabled` is true. Counts distinct completed tasks whose baseCommit already contains the
   adoption record, or the last EXTEND result. Due on checkAfterTasks tasks or 30 days, whichever comes first;
   `due` in the output is TASKS or DAYS. Days are measured to the commit time of the base, not the clock, so the
-  snapshot stays reproducible: a base without new commits gives no date reminder.
+  snapshot stays reproducible: a base without new commits, or with an earlier commit date, gives no date reminder.
   Only base commits in the history of the base branch count, so work started on a later squashed branch does not.
   A shallow clone is an error, not zero. The rule does not judge
   whether a task matches metric.eligible; the Learning Agent does. A merged final result closes the reminder.

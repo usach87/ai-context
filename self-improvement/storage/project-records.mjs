@@ -350,18 +350,25 @@ function adoptionResult(value) {
 }
 const recordsOf = (records, kind) => [...records.values()].filter(entry => entry.kind === kind).map(entry => entry.record);
 const byTime = key => (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a[key].localeCompare(b[key]);
-// Parallel PRs can merge several records for one proposal or adoption. History must stay readable, so the
-// earliest adoption and the earliest final result are effective and the rest are reported as conflicts.
+// Parallel PRs can merge several records for one proposal or adoption. History must stay readable, so one
+// adoption is effective: with a final result, else with any result, else the earliest. Its earliest final
+// result closes it. Everything else is reported as conflicts.
 export function effectiveAdoptions(records) {
-  const groups = new Map();
-  for (const adoption of recordsOf(records, 'adoption').sort(byTime('adoptionId'))) {
-    groups.set(adoption.proposalId, [...groups.get(adoption.proposalId) ?? [], adoption]);
+  const results = new Map(), groups = new Map();
+  for (const result of recordsOf(records, 'adoption-result').sort(byTime('resultId'))) {
+    results.set(result.adoptionId, [...results.get(result.adoptionId) ?? [], result]);
   }
-  return [...groups.values()].map(([adoption, ...duplicates]) => {
-    const results = recordsOf(records, 'adoption-result').filter(item => item.adoptionId === adoption.adoptionId).sort(byTime('resultId'));
-    const end = results.findIndex(item => item.decision !== 'EXTEND');
-    return { adoption, results: end < 0 ? results : results.slice(0, end + 1), final: results[end] ?? null,
-      conflicts: [...duplicates.map(item => item.adoptionId), ...(end < 0 ? [] : results.slice(end + 1).map(item => item.resultId))] };
+  for (const adoption of recordsOf(records, 'adoption').sort(byTime('adoptionId'))) {
+    const all = results.get(adoption.adoptionId) ?? [];
+    const end = all.findIndex(item => item.decision !== 'EXTEND');
+    const item = { adoption, all, results: end < 0 ? all : all.slice(0, end + 1), final: all[end] ?? null };
+    groups.set(adoption.proposalId, [...groups.get(adoption.proposalId) ?? [], item]);
+  }
+  return [...groups.values()].map(items => {
+    const { all, ...chosen } = items.find(item => item.final) ?? items.find(item => item.all.length) ?? items[0];
+    const others = items.filter(item => item.adoption !== chosen.adoption);
+    return { ...chosen, conflicts: [...all.slice(chosen.results.length).map(item => item.resultId),
+      ...others.flatMap(item => [item.adoption.adoptionId, ...item.all.map(result => result.resultId)])] };
   });
 }
 function validateAdoptionLinks(records, runs, recipes) {

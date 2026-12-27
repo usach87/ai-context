@@ -38,8 +38,8 @@ for tracked contents).
    sanitized rationale, including contrary evidence and unresolved risks. A feedback reference must
    include its parent run. No vague pass or invented evidence. Root records the Reviewer output
    without converting findings to passes. Set independent=false if independent review was unavailable.
-   For a passing review suggest a path in the conclusion, with a reason: ordinary PR (small, one PR
-   reverts it), Evaluation (large rewrite, noticeably longer tasks, disputed effect) or manual decision
+   For a passing review suggest a path in the conclusion, with a reason: ordinary PR (small, easy
+   to undo), Evaluation (large rewrite, noticeably longer tasks, disputed effect) or manual decision
    (agent roles and settings, protected paths, any weakening of checks). If unclear, suggest the stricter
    one. Weakened checks and role changes are never an ordinary PR.
    Targets rejected by `learning propose` have no adoption record; the decision is documented in their PR. The owner approves the path.

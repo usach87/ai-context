@@ -22,13 +22,15 @@ function fields(input, allowed, name) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).some(key => !allowed.includes(key))) { throw Error('Invalid ' + name + ' fields; use ' + allowed.join(', ')); }
 }
+function baseCommit(root, config) {
+  const { baseRef } = sourcePolicy(config);
+  try { return { baseRef, base: git(root, ['show-ref', '--verify', '--hash', baseRef]).trim() }; }
+  catch { throw Error('Configured base ref is unavailable locally; update it through normal project workflow'); }
+}
 // Current branch and the configured base: a stale branch must not miss what is already merged.
 function state({ root, config }) {
   if (!config.storage.project?.enabled) { throw Error('Adoption records require Project Storage'); }
-  const { baseRef } = sourcePolicy(config);
-  let base;
-  try { base = git(root, ['show-ref', '--verify', '--hash', baseRef]).trim(); }
-  catch { throw Error('Configured base ref is unavailable locally; update it through normal project workflow'); }
+  const { baseRef, base } = baseCommit(root, config);
   const head = git(root, ['rev-parse', 'HEAD']).trim();
   const read = commit => readCommittedRecords(root, config.projectId, commit).records;
   const baseRecords = read(base);
@@ -77,14 +79,17 @@ export function saveAdoptionResult(project, adoptionId, input, now = new Date().
   const { root, store } = project;
   const { baseRecords, records } = state(project);
   const find = source => effectiveAdoptions(source).find(item => item.adoption.adoptionId === adoptionId);
-  if (!find(baseRecords)) { throw Error('Adoption is not effective on the configured base branch'); }
-  if (find(records)?.final) { throw Error('Adoption already has a final result'); }
+  const active = find(baseRecords);
+  if (!active) { throw Error('Adoption is not effective on the configured base branch'); }
+  if ([...records.values()].some(({ kind, record }) => kind === 'adoption-result' && record.adoptionId === adoptionId &&
+      record.decision !== 'EXTEND')) { throw Error('Adoption already has a final result'); }
   readSnapshot(store, input.snapshotId);
-  const anchor = recordPath('adoption', adoptionId);
+  // Each result covers its own period: after EXTEND only tasks that started with it count.
+  const anchor = anchorOf(active);
   const recipe = (store.exists('learning/snapshot-recipes') ? store.list('learning/snapshot-recipes') : [])
     .map(name => JSON.parse(store.read('learning/snapshot-recipes/' + name)))
     .find(item => item.snapshotId === input.snapshotId && objects(root, [item.sourceCommit + ':' + anchor])[0]);
-  if (!recipe) { throw Error('Snapshot was prepared before the adoption was merged; prepare a new one'); }
+  if (!recipe) { throw Error('Snapshot was prepared before the adoption or its last EXTEND was merged; prepare a new one'); }
   const selected = new Set(recipe.runRefs);
   const tasks = new Set(exposedReports(root, recipe.sourceCommit, records)(anchor)
     .filter(item => selected.has(reference(item))).map(item => item.issue)).size;
@@ -105,6 +110,8 @@ function save({ config, store }, kind, dir, idKey, payload) {
   return { [idKey]: id, artifact: posix.join(dir, id + '.json') };
 }
 
+const anchorOf = ({ adoption, results }) => results.length ? recordPath('adoption-result', results.at(-1).resultId) :
+  recordPath('adoption', adoption.adoptionId);
 const reference = item => 'run:' + item.issue + ':' + item.runId;
 // Completed runs whose base commit is in the history of `commit` and already contains the anchor record.
 // Commits outside that history depend on the clone (squashed or deleted branches), so they never count.
@@ -130,11 +137,12 @@ export function adoptionProgress(root, commit, records) {
   if (!groups.length) { return []; }
   const asOf = Number(git(root, ['show', '-s', '--no-show-signature', '--format=%ct', commit]).trim()) * 1000;
   const exposed = groups.some(item => !item.final) && exposedReports(root, commit, records);
-  return groups.map(({ adoption, results, final, conflicts }) => {
+  return groups.map(group => {
+    const { adoption, results, final, conflicts } = group;
     const summary = { adoptionId: adoption.adoptionId, proposalId: adoption.proposalId, path: adoption.path, conflicts };
     if (final) { return { ...summary, state: final.decision, due: null, runRefs: [] }; }
     const last = results.at(-1);
-    const reports = exposed(last ? recordPath('adoption-result', last.resultId) : recordPath('adoption', adoption.adoptionId));
+    const reports = exposed(anchorOf(group));
     const completedTasks = new Set(reports.map(item => item.issue)).size;
     const { checkAfterTasks, createdAt } = last ?? adoption;
     const dueAt = new Date(Date.parse(createdAt) + adoption.checkAfterDays * day).toISOString();
@@ -146,15 +154,20 @@ export function adoptionProgress(root, commit, records) {
 
 // An adoption takes effect only after its record reaches the configured base branch.
 export function adoptionStatus(project, headRecords, proposalId) {
-  let records = headRecords, baseRecords = null;
-  try { ({ records, baseRecords } = state(project)); } catch { /* No usable base: report what HEAD contains. */ }
+  let available = true;
+  try { baseCommit(project.root, project.config); } catch { available = false; }
+  const { baseRecords } = available ? state(project) : { baseRecords: new Map() };
   const find = source => effectiveAdoptions(source).find(item => item.adoption.proposalId === proposalId);
-  const group = find(records);
+  const merged = find(baseRecords);
+  const group = merged ?? find(headRecords);
   if (!group) { return null; }
   const { adoption, results, final, conflicts } = group;
-  let status = 'BASE_UNAVAILABLE';
-  if (baseRecords) { status = baseRecords.has(recordPath('adoption', adoption.adoptionId).slice(projectDirectory.length + 1)) ? 'ACTIVE' : 'PENDING_MERGE'; }
-  return { adoptionId: adoption.adoptionId, path: adoption.path, state: status === 'ACTIVE' && final ? final.decision : status,
+  let status = available ? 'PENDING_MERGE' : 'BASE_UNAVAILABLE';
+  if (merged) { status = final?.decision ?? 'ACTIVE'; }
+  // Results of the current branch take effect only after merge.
+  const pendingResults = !merged ? [] : [...headRecords].filter(([key, { kind, record }]) => kind === 'adoption-result' &&
+    record.adoptionId === adoption.adoptionId && !baseRecords.has(key)).map(([, { record }]) => record.resultId);
+  return { adoptionId: adoption.adoptionId, path: adoption.path, state: status, pendingResults,
     metric: adoption.metric, baseline: adoption.baseline, conflicts,
     results: results.map(({ resultId, createdAt, observed, decision, checkAfterTasks }) =>
       ({ resultId, createdAt, observed, decision, checkAfterTasks })) };

@@ -47,7 +47,8 @@ retrospective, not a mandatory extra model call after each task.
    Never propose again what is already adopted. For each adoption in `due`, count snapshot tasks that worked
    with the rule and match metric.eligible, by the recorded metric only. Save the result with
    `learning adoption-result` (format: `node_modules/ai-context/self-improvement/learning/README.md`): KEEP,
-   REVISE, REMOVE, or EXTEND with a new checkAfterTasks. With too few eligible tasks draw no conclusion about
+   REVISE, REMOVE, or EXTEND with a new checkAfterTasks (1–50). The snapshot must be prepared after the
+   adoption or its last EXTEND was merged. Report any `conflicts` to the owner. With too few eligible tasks draw no conclusion about
    benefit: use EXTEND or ask the owner. It is a recommendation; never edit or remove the rule yourself.
 5. Write each sanitized JSON draft outside the repository using the format in
    `node_modules/ai-context/self-improvement/README.md`. Include exact evidence references from the snapshot, an observation,

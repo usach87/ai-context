@@ -98,7 +98,7 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
   получите **явное подтверждение** и только затем запускайте learning-agent,
   trigger check/prepare/record и reviewed export. Устаревший ID проверяется заново;
   только merge ретроспективы потребляет разобранный опыт.
-  Независимые Review, Evaluation, Human Approval и CI остаются обязательными.
+  Независимое Review, требования [выбранного пути](../README.ru.md#путь-после-ревью) и CI остаются обязательными.
 
 Никаких автоматических push, merge, вызовов LLM, изменения политики или исключения
 для feedback-only PR. Обновите пакет потребителя и доверенный workflow вместе до экспорта точного CI provenance или Feedback v2: старые валидаторы могут не понимать эти форматы.

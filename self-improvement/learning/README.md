@@ -53,7 +53,8 @@ Create the adoption in the same PR as the change. adoption.json:
 - path: pull-request (rejected for protected targets) or manual-review.
 - metric.eligible fixes which tasks count before results are known. direction: decrease or increase.
 - baseline: null when there is no earlier data; unknown is not zero. runRefs: up to 50 published reports.
-- checkAfterTasks: required, 1–50 (one snapshot holds at most 50 runs), no default. The fallback is always 30 days from createdAt.
+- checkAfterTasks: required, 1–50 (one snapshot holds at most 50 runs and 120 KB; with long
+  reports choose fewer), no default. The fallback is always 30 days from createdAt.
 
 ```sh
 npx --no-install ai-context learning adopt --proposal=PROPOSAL_ID --adoption=/tmp/adoption.json
@@ -85,8 +86,8 @@ npx --no-install ai-context storage preview --artifact=learning/adoption-results
 npx --no-install ai-context storage export --artifact=learning/adoption-results/RESULT_ID.json
 ```
 
-Prepare the snapshot after the adoption is merged and export its recipe before the result. observed.eligible cannot
-exceed the snapshot tasks that worked with the rule. decision is KEEP, REVISE, REMOVE or EXTEND. EXTEND requires a new
+Prepare the snapshot after the adoption, or its last EXTEND, is merged and export its recipe before the result. observed.eligible cannot
+exceed the snapshot tasks started since then; each result covers its own period. decision is KEEP, REVISE, REMOVE or EXTEND. EXTEND requires a new
 checkAfterTasks and restarts both limits: only tasks started with the merged EXTEND result count. Other decisions
 are final and take null. KEEP requires observed counts. If the 30 days passed with few eligible tasks, draw no
 conclusion about benefit: use EXTEND or ask the owner.
@@ -95,8 +96,9 @@ Changing or removing the rule is a separate PR; there is no automatic rollback. 
 the change keep `.ai-context` as is and record the outcome as REMOVE; a full `git revert` fails validation.
 
 If parallel PRs both add an adoption of one proposal or a final result, `storage validate --base` rejects the second PR
-once it is updated from the base branch. If both were merged anyway, history stays readable: the earliest adoption and
-the earliest final result by createdAt are effective, the others are listed in `conflicts`.
+once it is updated from the base branch. If both were merged anyway, history stays readable: the effective adoption is
+the one with a final result, else with any result, else the earliest; its earliest final result closes it. The others
+are listed in `conflicts`. Results on an unmerged branch appear in `pendingResults` and change nothing yet.
 
 ## Restore in another clone
 

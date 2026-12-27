@@ -124,6 +124,7 @@ test('date fallback uses commit time; EXTEND restarts both limits and a final re
   f.conclude(adoptionId, { observed: null, decision: 'EXTEND', checkAfterTasks: 1 }, 30, prep);
   const extended = f.commit(31);
   assert.equal(signal(f).triggered, false, 'earlier tasks do not count after EXTEND');
+  assert.throws(invalid({ observed: { matched: 0, eligible: 1 }, decision: 'KEEP' }), /last EXTEND/);
   f.put(report(20, extended)); f.commit(32);
   assert.equal(signal(f).adoptions[0].due, 'TASKS');
   f.conclude(adoptionId, { observed: { matched: 0, eligible: 1 }, decision: 'KEEP' }, 33);
@@ -212,6 +213,23 @@ test('parallel merged adoptions and results stay readable; the earliest is effec
   const final = portableStatus(f.project, f.proposalId).adoption;
   assert.equal(final.state, 'KEEP'); assert.equal(final.conflicts.length, 3);
   assert.throws(result({ decision: 'REMOVE' }, 34), /final result/);
+});
+
+test('late merge of an earlier adoption does not displace a checked one; unmerged results are pending', t => {
+  const f = fixture(t);
+  const adoptAt = days => () => { const saved = saveAdoption(f.project, f.proposalId, f.input, at(days)); f.publish(saved.artifact); return saved.adoptionId; };
+  const late = branch(f, 'late', adoptAt(0)), checked = branch(f, 'checked', adoptAt(1));
+  mergeBoth(f, 'checked');
+  f.put(report(10, f.git('rev-parse', 'HEAD'))); f.commit(31);
+  const kept = branch(f, 'keep', () => f.conclude(checked, { observed: { matched: 0, eligible: 1 }, decision: 'KEEP' }, 31)).resultId;
+  const pending = portableStatus(f.project, f.proposalId).adoption;
+  assert.deepEqual([pending.state, pending.pendingResults], ['ACTIVE', [kept]]);
+  f.git('checkout', '-q', 'late');
+  assert.equal(portableStatus(f.project, f.proposalId).adoption.adoptionId, checked);
+  mergeBoth(f, 'keep', 'late');
+  const { adoptionId, state, conflicts } = portableStatus(f.project, f.proposalId).adoption;
+  assert.deepEqual([adoptionId, state, conflicts], [checked, 'KEEP', [late]]);
+  assert.equal(signal(f).triggered, false);
 });
 
 test('stale branch sees the merged adoption', t => {
