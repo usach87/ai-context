@@ -56,7 +56,8 @@ task evidence; load learning skills only when explicitly requested. Never self-a
 GitHub is optional; omit it for local reports, manual feedback, review and evaluation.
 Set repository, baseBranch, workflow and exact nonempty required job names to enable actual
 activation. The verifier expects one matching successful PR workflow, all listed jobs and no
-extra/missing jobs. It fails closed for incomplete API results, missing auth or CI evidence.
+extra/missing jobs; a skipped job also blocks activation, even if listed in
+[conditionalJobs](remote/README.md#conditional-jobs). It fails closed for incomplete API results, missing auth or CI evidence.
 No credentials in config; authenticate gh outside the toolkit.
 The policy and controls are read from the reviewed Git baseline, not candidate changes.
 Customize the example controls before review, keep at least two distinct regression controls

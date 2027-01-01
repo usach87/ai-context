@@ -77,6 +77,24 @@ boundary. No automatic push, merge, model calls, policy changes or evidence-only
 PR exemption. Do not confuse runner capture with merged feedback coverage.
 Upgrade the consumer package and trusted workflow together before exporting exact CI provenance or Feedback v2; older validators may not understand these formats.
 
+### Conditional jobs
+
+If CI intentionally skips a required job for some changes, and a final job fails unless that skip was
+allowed, describe this in the github section of the config:
+
+```json
+"requiredJobs": ["code-quality", "browser-quality", "quality-gate"],
+"conditionalJobs": ["browser-quality"],
+"gateJob": "quality-gate"
+```
+
+A skipped conditional job is accepted only if the run and gateJob of the same attempt succeeded. The
+event status is then passed, while the check itself stays skipped. Any other skipped job, a missing
+job or a skipped gateJob still gives UNVERIFIED_REQUIRED_JOBS; a failed conditional job is still
+recorded as failed. conditionalJobs must be a nonempty subset of requiredJobs, and gateJob another
+required job. The gate job must really check the reason for a skip: the collector relies on its result.
+Without these fields every required job must pass. Activation ignores them and accepts no skipped jobs.
+
 ## CI Feedback reconciliation and historical backfill
 
 Update the installed package and the reviewed ai-context-automation.yml template together.

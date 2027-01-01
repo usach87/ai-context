@@ -76,8 +76,19 @@ export function validateConfig(config) {
         requiredJobs.some(x => typeof x !== 'string' || !x.trim()) || new Set(requiredJobs).size !== requiredJobs.length) {
       throw Error('Invalid GitHub repository, base branch, workflow or nonempty requiredJobs');
     }
+    validateConditionalJobs(config.github);
   }
   return config;
+}
+// A skipped job is accepted only when a required job which always runs vouches for the skip.
+function validateConditionalJobs({ requiredJobs, conditionalJobs, gateJob }) {
+  if (conditionalJobs === undefined && gateJob === undefined) { return; }
+  if (!Array.isArray(conditionalJobs) || !conditionalJobs.length ||
+      new Set(conditionalJobs).size !== conditionalJobs.length ||
+      conditionalJobs.some(name => !requiredJobs.includes(name)) ||
+      !requiredJobs.includes(gateJob) || conditionalJobs.includes(gateJob)) {
+    throw Error('github.conditionalJobs must be a nonempty subset of requiredJobs; github.gateJob must be another required job');
+  }
 }
 export function safeRelative(path) {
   return typeof path === 'string' && /^[a-zA-Z0-9._/-]+$/.test(path) && !path.startsWith('/') &&

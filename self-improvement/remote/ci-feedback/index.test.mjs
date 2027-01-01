@@ -17,8 +17,9 @@ const config={projectId:'fixture',modules:{selfImprovement:true},storage:{projec
   selfImprovement:{triggers:{enabled:true,baseRef:'refs/remotes/origin/main',taskVolume:{minNewTasks:5},
     qaFailures:{minTasks:3},humanInterventions:{minTasks:3}}}};
 const context={config};
+const conditionalContext={config:{...config,github:{...config.github,conditionalJobs:['browser'],gateJob:'gate'}}};
 function fixture({number=10,attempt=1,conclusion='failure',jobNames=['code','browser','gate'],
-  reportPresent=true,association=[],issue='task-browser-fix'}={}) {
+  reportPresent=true,association=[],issue='task-browser-fix',project=context,conclusions={}}={}) {
   const substantive=[{path:'app.js',type:'blob',mode:'100644',sha:'6'.repeat(40)}];
   const commentId=42;
   const taskRunId=digest(JSON.stringify([repository,7,commentId,code]));
@@ -37,7 +38,7 @@ function fixture({number=10,attempt=1,conclusion='failure',jobNames=['code','bro
   const run={id:number,run_attempt:attempt,repository:{full_name:repository},head_repository:{full_name:repository},
     head_sha:head,head_branch:'fix/browser',event:'pull_request',status:'completed',conclusion,path:workflow,pull_requests:association};
   const jobs=jobNames.map(name=>({name,run_id:number,run_attempt:attempt,head_sha:head,status:'completed',completed_at:now,
-    conclusion:conclusion==='success'||name==='code'?'success':'failure'}));
+    conclusion:conclusions[name]??(conclusion==='success'||name==='code'?'success':'failure')}));
   const responses=new Map([
     ['actions/runs/'+number+'/attempts/'+attempt,run],
     ['commits/'+head+'/pulls?per_page=100&page=1',[{number:7}]],
@@ -51,7 +52,7 @@ function fixture({number=10,attempt=1,conclusion='failure',jobNames=['code','bro
     ['actions/runs/'+number+'/attempts/'+attempt+'/jobs?per_page=100&page=1',{total_count:jobs.length,jobs}],
   ]);
   const api=path=>{assert.ok(responses.has(path),'unexpected API '+path);return responses.get(path);};
-  return {api,parent,responses,run,jobs,collect:()=>collectCiAttempt(context,repository,number,attempt,api)};
+  return {api,parent,responses,run,jobs,collect:()=>collectCiAttempt(project,repository,number,attempt,api)};
 }
 const entry=artifact=>parseRecord(config.projectId,artifact.path.slice('.ai-context/'.length),artifact.content);
 test('historical failed head is bound to the exact report even when the current PR head changed and run has no PRs',()=>{
@@ -83,6 +84,32 @@ test('cancelled and pre-report workflows do not create fake QA failures',()=>{
 });
 test('partial successful rerun cannot falsely claim the full required gate passed',()=>{
   assert.equal(fixture({attempt:2,conclusion:'success',jobNames:['browser']}).collect().status,'UNVERIFIED_REQUIRED_JOBS');
+});
+test('a skipped conditional job is accepted when the gate job passed and stays skipped in the record',()=>{
+  const {collect,parent}=fixture({conclusion:'success',conclusions:{browser:'skipped'},project:conditionalContext});
+  const result=collect();
+  assert.equal(result.status,'COLLECTED');assert.equal(result.ciStatus,'passed');
+  const event=entry(result.artifacts[0]);
+  assert.equal(event.record.status,'passed');
+  assert.deepEqual(event.record.data.checks,[{name:'browser',result:'skipped'},{name:'code',result:'passed'},{name:'gate',result:'passed'}]);
+  validateRetrospectiveLinks(new Map([[parent.key,parent.entry],[result.artifacts[0].path,event]]));
+  assert.deepEqual(collect(),result,'replay must be byte-identical');
+});
+test('a skip without a matching policy, a passed gate or a present job is not a green gate',()=>{
+  const status=options=>fixture({conclusion:'success',project:conditionalContext,...options}).collect().status;
+  assert.equal(status({project:context,conclusions:{browser:'skipped'}}),'UNVERIFIED_REQUIRED_JOBS','no policy');
+  assert.equal(status({conclusions:{code:'skipped'}}),'UNVERIFIED_REQUIRED_JOBS','job is not conditional');
+  assert.equal(status({conclusions:{browser:'skipped',gate:'skipped'}}),'UNVERIFIED_REQUIRED_JOBS','gate did not pass');
+  assert.equal(status({conclusions:{browser:'neutral'}}),'UNVERIFIED_REQUIRED_JOBS','neutral is not a skip');
+  assert.equal(status({jobNames:['code','gate']}),'UNVERIFIED_REQUIRED_JOBS','missing is not skipped');
+  assert.equal(status({jobNames:['code','browser'],conclusions:{browser:'skipped'}}),'UNVERIFIED_REQUIRED_JOBS','gate is missing');
+});
+test('the conditional policy does not change records of failed or fully passed attempts',()=>{
+  for(const conclusion of ['failure','success']){
+    const result=fixture({conclusion,project:conditionalContext}).collect();
+    assert.deepEqual(result,fixture({conclusion}).collect());
+    assert.equal(result.ciStatus,conclusion==='failure'?'failed':'passed');
+  }
 });
 test('reject wrong job head, foreign repo, wrong workflow and corrupted report bytes',()=>{
   const wrongHead=fixture();wrongHead.jobs[0].head_sha=newer;

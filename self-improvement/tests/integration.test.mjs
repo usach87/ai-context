@@ -138,6 +138,23 @@ test('rejects project-contained storage, same projectId across roots, unsafe key
   assert.throws(() => validateConfig({ ...config, projectId: 123 }), /Invalid/);
 });
 
+test('conditional jobs need a separate required gate job', () => {
+  const check = extra => validateConfig({ projectId: 'same', modules: { selfImprovement: true },
+    storage: { local: { path: '../state' } }, github: { repository: 'example/project', baseBranch: 'main',
+      workflow: '.github/workflows/ci.yml', requiredJobs: ['code', 'browser', 'gate'], ...extra } });
+  assert.doesNotThrow(() => check({}));
+  assert.doesNotThrow(() => check({ conditionalJobs: ['browser'], gateJob: 'gate' }));
+  for (const extra of [
+    { conditionalJobs: ['browser'] },
+    { gateJob: 'gate' },
+    { conditionalJobs: [], gateJob: 'gate' },
+    { conditionalJobs: 'browser', gateJob: 'gate' },
+    { conditionalJobs: ['browser', 'browser'], gateJob: 'gate' },
+    { conditionalJobs: ['docs'], gateJob: 'gate' },
+    { conditionalJobs: ['browser'], gateJob: 'other' },
+    { conditionalJobs: ['browser', 'gate'], gateJob: 'gate' },
+  ]) { assert.throws(() => check(extra), /conditionalJobs/, JSON.stringify(extra)); }
+});
 test('a configured inactive module creates no skill loaders or storage', t => {
   const cwd = temp(t);
   writeFileSync(join(cwd, 'ai-context.config.json'), JSON.stringify({

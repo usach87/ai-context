@@ -103,6 +103,24 @@ AI_CONTEXT_REPORT из логов. Сверьте repo, PR, comment ID, base/hea
 Никаких автоматических push, merge, вызовов LLM, изменения политики или исключения
 для feedback-only PR. Обновите пакет потребителя и доверенный workflow вместе до экспорта точного CI provenance или Feedback v2: старые валидаторы могут не понимать эти форматы.
 
+### Условные jobs
+
+Если CI намеренно пропускает обязательную job для части изменений, а итоговая job падает, когда
+такой пропуск не разрешён, опишите это в разделе github конфигурации:
+
+```json
+"requiredJobs": ["code-quality", "browser-quality", "quality-gate"],
+"conditionalJobs": ["browser-quality"],
+"gateJob": "quality-gate"
+```
+
+Пропуск условной job принимается, только если run и gateJob той же попытки успешны. Статус события
+тогда passed, а сама проверка остаётся skipped. Пропуск любой другой job, отсутствующая job или
+пропущенная gateJob по-прежнему дают UNVERIFIED_REQUIRED_JOBS, а падение условной job сохраняется
+как failed. conditionalJobs — непустое подмножество requiredJobs, gateJob — другая обязательная job.
+Она должна действительно проверять причину пропуска: сборщик полагается на её результат.
+Без этих полей все обязательные jobs должны пройти. Активация их не учитывает и пропусков не принимает.
+
 ## Feedback Reconciliation и Historical Backfill
 
 Обновите установленный пакет и шаблон ai-context-automation.yml вместе. После push в
