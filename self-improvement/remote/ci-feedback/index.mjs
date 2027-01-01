@@ -78,7 +78,7 @@ export function findPr(api, run, repository, branch) {
   if (matches.length!==1) throw Error('CI head has no unique same-repository PR association');
   return matches[0];
 }
-function normalizedJobs(jobs, run, required) {
+function normalizedJobs(jobs, run, {requiredJobs:required, conditionalJobs:conditional=[], gateJob}) {
   if (!Array.isArray(required) || !required.length || required.length>50 || new Set(required).size!==required.length) {
     throw Error('Invalid required CI jobs');
   }
@@ -92,12 +92,16 @@ function normalizedJobs(jobs, run, required) {
     }
     const result = job.conclusion==='success'?'passed':failures.has(job.conclusion)?'failed':
       ['skipped','neutral'].includes(job.conclusion)?'skipped':'unknown';
-    return [{name,result,completedAt:date(job.completed_at)}];
+    return [{name,result,conclusion:job.conclusion,completedAt:date(job.completed_at)}];
   });
   const failed = selected.filter(job=>job.result==='failed');
+  // The gate job of the same attempt confirms that the plan allowed the skip. The check itself stays skipped.
+  const gatePassed = selected.some(job=>job.name===gateJob && job.result==='passed');
+  const accepted = job=>job.result==='passed' ||
+    gatePassed && job.conclusion==='skipped' && conditional.includes(job.name);
   // The record of an attempt keeps GitHub's job results, so replaying an earlier attempt stays byte-identical.
   const status = failures.has(run.conclusion) && failed.length?(jobs.some(job=>failures.has(job.conclusion) && !notStarted(job))?'failed':'not_started'):
-    run.conclusion==='success' && selected.length===required.length && selected.every(job=>job.result==='passed')?'passed':'unknown';
+    run.conclusion==='success' && selected.length===required.length && selected.every(accepted)?'passed':'unknown';
   return {status,observedAt:selected.map(job=>job.completedAt).sort().at(-1),
     checks:selected.map(({name,result})=>({name,result})).sort((a,b)=>a.name.localeCompare(b.name))};
 }
@@ -133,7 +137,7 @@ export function collectCiAttempt({config}, repository, runId, attempt, api = git
     entries.push(entry);
   }
   if (!entries.length) return {...result,pr,status:'NO_BOUND_REPORT'};
-  const {status,observedAt,checks} = normalizedJobs(listPages(api,endpoint+'/jobs','jobs'),run,config.github.requiredJobs);
+  const {status,observedAt,checks} = normalizedJobs(listPages(api,endpoint+'/jobs','jobs'),run,config.github);
   if (status==='unknown') return {...result,pr,status:'UNVERIFIED_REQUIRED_JOBS'};
   // No code was checked. This is neither a QA failure nor a verified gate.
   if (status==='not_started') return {...result,pr,status:'NOT_STARTED'};
