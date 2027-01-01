@@ -5,7 +5,9 @@ Version labels describe the implementation milestones or Git tags, not npm Regis
 For exact historical contracts, use the documentation at the reviewed commit or tag.
 See [GitHub Releases](https://github.com/usach87/ai-context/releases) for published release metadata.
 
-## Unreleased
+## 0.9.1 — [PR #36](https://github.com/usach87/ai-context/pull/36)
+
+Use this version instead of the v0.9.0 tag: the package under that tag still reports version 0.8.1.
 
 - CI Feedback accepts an intentionally skipped required job listed in the new optional `github.conditionalJobs`
   when `github.gateJob` of the same attempt passed; the check stays skipped in the record. Without these fields
