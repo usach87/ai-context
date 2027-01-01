@@ -124,7 +124,7 @@ task outcomes are the objective; token savings are secondary.
 
 ```sh
 # Example: pin a reviewed published tag or full commit SHA.
-npm install -D github:usach87/ai-context#v0.8.1
+npm install -D github:usach87/ai-context#v0.9.1
 npx --no-install ai-context init
 ```
 
